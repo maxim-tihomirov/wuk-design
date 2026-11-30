@@ -1,0 +1,27 @@
+/** Session representing one live preview of a target app worktree. */
+export interface PreviewSession {
+  id: string;
+  /** Git remote or local path of the target application. */
+  repo: string;
+  /** Design branch (created on first edit — stubbed for now). */
+  branch?: string;
+  /** Absolute path to the worktree on disk. */
+  worktreePath?: string;
+  /** URL the shell should embed (ng serve). */
+  previewUrl?: string;
+  /** Process status of the hosted ng serve. */
+  status: 'pending' | 'starting' | 'running' | 'stopped' | 'error';
+  error?: string;
+  createdAt: string;
+}
+
+export interface CreateSessionRequest {
+  repo: string;
+  branch?: string;
+  /** Optional override for ng serve port. */
+  port?: number;
+}
+
+export interface CreateSessionResponse {
+  session: PreviewSession;
+}

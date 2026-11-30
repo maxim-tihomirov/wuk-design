@@ -1,0 +1,18 @@
+{
+  "name": "@wuk-design/shell",
+  "version": "0.1.0",
+  "description": "WUK Design shell — preview iframe, chat panel, overlay chrome",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3"
+  },
+  "license": "UNLICENSED"
+}

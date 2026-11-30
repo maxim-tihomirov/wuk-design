@@ -1,0 +1,20 @@
+{
+  "name": "@wuk-design/preview-host",
+  "version": "0.1.0",
+  "description": "Node service that clones/worktrees a target app and runs ng serve for WUK Design",
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "license": "UNLICENSED"
+}

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wuk.design/schemas/design.config.schema.json",
+  "title": "WUK Design — design.config",
+  "description": "Integration config placed at the root of an application repository. Exact fields may evolve; presence of this file is locked for MVP.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "framework", "preview"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Human-readable application name.",
+      "minLength": 1
+    },
+    "framework": {
+      "type": "string",
+      "enum": ["angular"],
+      "description": "Application framework. MVP pilot is Angular + Taiga."
+    },
+    "sdk": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "package": {
+          "type": "string",
+          "default": "@wuk-design/design-sdk"
+        },
+        "entry": {
+          "type": "string",
+          "description": "Module path or bootstrap hook where enableDesignHost is called.",
+          "examples": ["src/main.ts"]
+        }
+      }
+    },
+    "preview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command"],
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "Command the preview-host runs inside the worktree (typically ng serve).",
+          "examples": ["ng serve --host 0.0.0.0 --port 4200"]
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "default": 4200
+        },
+        "readyUrl": {
+          "type": "string",
+          "description": "Optional URL path used to detect that ng serve is ready.",
+          "default": "/"
+        },
+        "cwd": {
+          "type": "string",
+          "description": "Subdirectory of the repo that contains the Angular project, if not root."
+        }
+      }
+    },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Hints for the Design Agent (paths worth prioritizing).",
+      "properties": {
+        "sourceRoots": {
+          "type": "array",
+          "items": { "type": "string" },
+          "examples": [["src/app"]]
+        },
+        "styleRoots": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "uiKit": {
+          "type": "string",
+          "description": "Optional UI-kit label (e.g. taiga). Kit suggestions are a future direction, not MVP core."
+        }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Free-form metadata for shell / team tooling."
+    }
+  }
+}
