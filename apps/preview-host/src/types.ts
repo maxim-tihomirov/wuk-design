@@ -5,7 +5,7 @@ export interface PreviewSession {
   repo: string;
   /** Design branch (created on first edit — stubbed for now). */
   branch?: string;
-  /** Absolute path to the worktree on disk. */
+  /** Absolute path to the app / worktree on disk. */
   worktreePath?: string;
   /** URL the shell should embed (ng serve). */
   previewUrl?: string;
@@ -16,9 +16,14 @@ export interface PreviewSession {
 }
 
 export interface CreateSessionRequest {
+  /**
+   * Local app path or alias.
+   * Examples: `local://demo-app`, `apps/demo-app`, absolute path.
+   * Remote git URLs are not supported yet.
+   */
   repo: string;
   branch?: string;
-  /** Optional override for ng serve port. */
+  /** Optional override for ng serve / Nx serve port. */
   port?: number;
 }
 

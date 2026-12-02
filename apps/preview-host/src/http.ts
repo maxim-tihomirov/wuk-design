@@ -58,6 +58,13 @@ export function createPreviewHostServer(manager = new SessionManager()) {
           return;
         }
         const session = await manager.create(body);
+        if (session.status === 'error') {
+          sendJson(res, 500, {
+            error: session.error ?? 'failed to start preview',
+            session,
+          });
+          return;
+        }
         sendJson(res, 201, { session });
         return;
       }

@@ -1,0 +1,43 @@
+:host {
+  display: block;
+  min-height: 100vh;
+  color: #1a1f1c;
+  background:
+    radial-gradient(1200px 600px at 10% -10%, #d8efe4 0%, transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, #f3e7d3 0%, transparent 50%),
+    linear-gradient(180deg, #f7f4ef 0%, #ebe6dc 100%);
+  font-family: 'Source Sans 3', 'Segoe UI', sans-serif;
+}
+
+.demo {
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 4.5rem 1.5rem 3rem;
+}
+
+.demo__eyebrow {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #3d6b57;
+  font-weight: 600;
+}
+
+.demo__headline {
+  margin: 0 0 0.85rem;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: clamp(2.2rem, 5vw, 3.25rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.demo__sub {
+  margin: 0;
+  max-width: 34rem;
+  font-size: 1.05rem;
+  line-height: 1.55;
+  color: #445049;
+}

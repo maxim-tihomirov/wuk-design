@@ -10,6 +10,7 @@ import {
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import {
   createPreviewSession,
+  DEFAULT_PREVIEW_REPO,
   fetchHealth,
   PREVIEW_HOST,
 } from './preview-host.api';
@@ -76,6 +77,8 @@ export class App implements OnInit {
     this.destroyRef.onDestroy(() =>
       window.removeEventListener('message', onMessage),
     );
+
+    void this.attachPreview();
   }
 
   protected async attachPreview(): Promise<void> {
@@ -83,13 +86,20 @@ export class App implements OnInit {
     const ok = await fetchHealth();
     if (!ok) {
       this.appendSystem(
-        'preview-host unreachable. Run `npx nx serve preview-host`.',
+        'preview-host unreachable. Run `npm run dev:preview-host` (or `npx nx serve preview-host`).',
       );
       return;
     }
-    const session = await createPreviewSession('local://pilot-app');
-    if (!session?.previewUrl) {
-      this.appendSystem('Failed to create preview session.');
+    this.appendSystem(
+      `Starting live preview for ${DEFAULT_PREVIEW_REPO} (ng serve / HMR)…`,
+    );
+    const session = await createPreviewSession(DEFAULT_PREVIEW_REPO);
+    if (!session?.previewUrl || session.status !== 'running') {
+      this.appendSystem(
+        session?.error
+          ? `Failed to create preview session: ${session.error}`
+          : 'Failed to create preview session.',
+      );
       return;
     }
     this.previewUrl.set(session.previewUrl);
@@ -97,8 +107,9 @@ export class App implements OnInit {
       this.sanitizer.bypassSecurityTrustResourceUrl(session.previewUrl),
     );
     this.appendSystem(
-      `Session ${session.id.slice(0, 8)}… status=${session.status}. ` +
-        `URL ${session.previewUrl} (stub until clone + ng serve land).`,
+      `Session ${session.id.slice(0, 8)}… ${session.status} at ${session.previewUrl}` +
+        (session.worktreePath ? ` (${session.worktreePath})` : '') +
+        '. Edit the fixture and save to verify HMR.',
     );
     this.mrEnabled.set(true);
   }
