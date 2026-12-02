@@ -1,0 +1,24 @@
+{
+  "$schema": "./design.config.schema.json",
+  "name": "pilot-admin",
+  "framework": "angular",
+  "sdk": {
+    "package": "@wuk-design/design-sdk",
+    "entry": "src/main.ts / app.config providers (provideDesignHost)"
+  },
+  "preview": {
+    "command": "ng serve --host 0.0.0.0 --port 4200",
+    "port": 4200,
+    "readyUrl": "/",
+    "cwd": "."
+  },
+  "agent": {
+    "sourceRoots": ["src/app"],
+    "styleRoots": ["src/styles"],
+    "uiKit": "taiga"
+  },
+  "meta": {
+    "pilot": true,
+    "notes": "Copy to the application repo root as design.config.json (or design.config)."
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "design-sdk",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/design-sdk/src",
+  "prefix": "wuk",
+  "projectType": "library",
+  "tags": [],
+  "targets": {
+    "build": {
+      "executor": "@nx/angular:ng-packagr-lite",
+      "outputs": ["{workspaceRoot}/dist/{projectRoot}"],
+      "defaultConfiguration": "production",
+      "options": {
+        "project": "libs/design-sdk/ng-package.json",
+        "tsConfig": "libs/design-sdk/tsconfig.lib.json"
+      },
+      "configurations": {
+        "production": {
+          "tsConfig": "libs/design-sdk/tsconfig.lib.prod.json"
+        },
+        "development": {}
+      }
+    }
+  }
+}

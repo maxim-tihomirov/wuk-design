@@ -1,0 +1,10 @@
+{
+  "/health": {
+    "target": "http://127.0.0.1:8787",
+    "secure": false
+  },
+  "/sessions": {
+    "target": "http://127.0.0.1:8787",
+    "secure": false
+  }
+}

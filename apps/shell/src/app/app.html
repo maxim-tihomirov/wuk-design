@@ -1,0 +1,111 @@
+<div class="shell">
+  <header class="shell__topbar">
+    <div class="brand">
+      <span class="brand__name">WUK Design</span>
+      <span class="brand__tag">live preview</span>
+    </div>
+    <div class="topbar__actions">
+      <button
+        type="button"
+        class="btn"
+        title="Toggle DOM select in preview"
+        (click)="requestSelectMode()"
+      >
+        Select
+      </button>
+      <button
+        type="button"
+        class="btn"
+        title="Ask preview-host for a session"
+        (click)="attachPreview()"
+      >
+        Attach preview
+      </button>
+      <button
+        type="button"
+        class="btn btn--primary"
+        title="Push drafts + open MR — not implemented yet"
+        [disabled]="!mrEnabled()"
+        (click)="createMr()"
+      >
+        Create MR
+      </button>
+    </div>
+  </header>
+
+  <aside class="sidebar" aria-label="Design branches">
+    <h2 class="panel__title">Branches</h2>
+    <ul class="branch-list">
+      @for (b of branches; track b.name) {
+        <li class="branch-item" [class.is-active]="b.active">{{ b.name }}</li>
+      }
+    </ul>
+    <h2 class="panel__title history-title">History</h2>
+    <ul class="history-list">
+      @for (h of history; track h) {
+        <li class="history-item">{{ h }}</li>
+      }
+    </ul>
+    <p class="chat__hint draft-hint">
+      Drafts stay off-remote until Create MR. Branch is created on first edit.
+    </p>
+  </aside>
+
+  <main class="preview-stage">
+    <div class="preview-stage__chrome">
+      <span>Preview</span>
+      <span class="preview-stage__url">{{
+        previewUrl() ?? 'No session attached'
+      }}</span>
+    </div>
+    <div class="overlay-badge">overlay chrome</div>
+    @if (!safePreviewUrl()) {
+      <div class="preview-empty">
+        <div>
+          <h2>Embed live UI</h2>
+          <p>
+            Start <code>preview-host</code>, then Attach preview. The shell wraps
+            the app iframe — it does not own app business logic.
+          </p>
+        </div>
+      </div>
+    } @else {
+      <iframe
+        #previewFrame
+        class="preview-frame"
+        title="App live preview"
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        [src]="safePreviewUrl()"
+      ></iframe>
+    }
+  </main>
+
+  <aside class="chat" aria-label="Design chat">
+    <h2 class="panel__title">Chat</h2>
+    <div class="chat__messages">
+      @for (m of messages(); track $index) {
+        <div class="chat__bubble" [class.chat__bubble--system]="m.system">
+          {{ m.text }}
+        </div>
+      }
+    </div>
+    <form class="chat__composer" (submit)="sendChat($event)">
+      <textarea
+        [value]="chatDraft"
+        (input)="onChatInput($event)"
+        name="chat"
+        placeholder="e.g. Increase the hero headline size…"
+        aria-label="Chat message"
+      ></textarea>
+      <button
+        type="submit"
+        class="btn btn--primary"
+        disabled
+        title="Agent TBD"
+      >
+        Send
+      </button>
+      <p class="chat__hint">TODO: route messages to the single Design Agent.</p>
+    </form>
+  </aside>
+</div>
