@@ -2,7 +2,7 @@ import type { DomPath, ReadonlyComment } from './types';
 
 /**
  * Readonly comment hooks — render markers on DOM nodes; no threaded review.
- * TODO: wire overlay markers into the live preview once select bridge lands.
+ * TODO: wire overlay markers into the live preview (select bridge is ready).
  */
 
 export interface CommentHooks {
