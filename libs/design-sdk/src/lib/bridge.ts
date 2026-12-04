@@ -1,5 +1,6 @@
 import { elementToDomPath } from './dom-path';
 import { createCommentHooks } from './comments';
+import { createSelectOverlay } from './select-overlay';
 import type {
   BridgeMessage,
   DesignHostOptions,
@@ -19,12 +20,21 @@ export function enableDesignHost(options: DesignHostOptions = {}) {
 
   const shellOrigin = options.shellOrigin ?? '*';
   const comments = createCommentHooks(options.initialComments);
+  const overlay = createSelectOverlay(document);
   let selectMode = false;
   let disposed = false;
 
   function post(message: BridgeMessage) {
     if (disposed) return;
     window.parent?.postMessage(message, shellOrigin);
+  }
+
+  function setSelectMode(enabled: boolean) {
+    selectMode = enabled;
+    overlay.setEnabled(enabled);
+    if (!enabled) {
+      overlay.highlightHover(null);
+    }
   }
 
   function onMessage(event: MessageEvent) {
@@ -34,11 +44,7 @@ export function enableDesignHost(options: DesignHostOptions = {}) {
 
     switch (data.type) {
       case 'wuk:select-mode':
-        selectMode = data.enabled;
-        document.documentElement.classList.toggle(
-          'wuk-select-mode',
-          selectMode,
-        );
+        setSelectMode(data.enabled);
         break;
       case 'wuk:comments':
         comments.setComments(data.comments);
@@ -51,12 +57,30 @@ export function enableDesignHost(options: DesignHostOptions = {}) {
     }
   }
 
+  function onPointerMove(event: PointerEvent) {
+    if (!selectMode || disposed) return;
+    const target = event.target;
+    if (!(target instanceof Element)) {
+      overlay.highlightHover(null);
+      return;
+    }
+    overlay.highlightHover(target);
+  }
+
+  function onPointerLeave() {
+    if (!selectMode) return;
+    overlay.highlightHover(null);
+  }
+
   function onClick(event: MouseEvent) {
     if (!selectMode) return;
     event.preventDefault();
     event.stopPropagation();
     const target = event.target;
     if (!(target instanceof Element)) return;
+    if (target === document.documentElement || target === document.body) return;
+
+    overlay.setSelected(target);
 
     const payload: SelectPayload = {
       path: elementToDomPath(target),
@@ -73,19 +97,23 @@ export function enableDesignHost(options: DesignHostOptions = {}) {
 
   window.addEventListener('message', onMessage);
   document.addEventListener('click', onClick, true);
+  document.addEventListener('pointermove', onPointerMove, true);
+  document.documentElement.addEventListener('pointerleave', onPointerLeave);
   post({ type: 'wuk:ready', version: SDK_VERSION });
 
   return {
     comments,
-    setSelectMode(enabled: boolean) {
-      selectMode = enabled;
-      document.documentElement.classList.toggle('wuk-select-mode', enabled);
-    },
+    setSelectMode,
     dispose() {
       disposed = true;
       window.removeEventListener('message', onMessage);
       document.removeEventListener('click', onClick, true);
-      document.documentElement.classList.remove('wuk-select-mode');
+      document.removeEventListener('pointermove', onPointerMove, true);
+      document.documentElement.removeEventListener(
+        'pointerleave',
+        onPointerLeave,
+      );
+      overlay.dispose();
     },
   };
 }

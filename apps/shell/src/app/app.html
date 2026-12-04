@@ -8,10 +8,11 @@
       <button
         type="button"
         class="btn"
+        [class.btn--active]="selectMode()"
         title="Toggle DOM select in preview"
-        (click)="requestSelectMode()"
+        (click)="toggleSelectMode()"
       >
-        Select
+        {{ selectMode() ? 'Select · on' : 'Select' }}
       </button>
       <button
         type="button"
@@ -57,6 +58,9 @@
       <span class="preview-stage__url">{{
         previewUrl() ?? 'No session attached'
       }}</span>
+      @if (selectMode()) {
+        <span class="preview-stage__badge">select mode</span>
+      }
     </div>
     <div class="overlay-badge">overlay chrome</div>
     @if (!safePreviewUrl()) {
@@ -83,7 +87,24 @@
 
   <aside class="chat" aria-label="Design chat">
     <h2 class="panel__title">Chat</h2>
-    <div class="chat__messages">
+    @if (selected(); as sel) {
+      <div class="selection-chip" title="{{ sel.path.cssPath }}">
+        <span class="selection-chip__label">Target</span>
+        <code class="selection-chip__path">{{ selectionLabel() }}</code>
+        <button
+          type="button"
+          class="selection-chip__clear"
+          title="Clear selection"
+          (click)="clearSelection()"
+        >
+          ×
+        </button>
+      </div>
+      <p class="selection-chip__full" title="{{ sel.path.cssPath }}">
+        {{ sel.path.cssPath }}
+      </p>
+    }
+    <div class="chat__messages" #messagesEl>
       @for (m of messages(); track $index) {
         <div class="chat__bubble" [class.chat__bubble--system]="m.system">
           {{ m.text }}
@@ -98,15 +119,13 @@
         placeholder="e.g. Increase the hero headline size…"
         aria-label="Chat message"
       ></textarea>
-      <button
-        type="submit"
-        class="btn btn--primary"
-        disabled
-        title="Agent TBD"
-      >
+      <button type="submit" class="btn btn--primary" title="Stub outbound payload">
         Send
       </button>
-      <p class="chat__hint">TODO: route messages to the single Design Agent.</p>
+      <p class="chat__hint">
+        Send builds an outbound stub (text + optional DOM selection). Design
+        Agent routing comes later.
+      </p>
     </form>
   </aside>
 </div>

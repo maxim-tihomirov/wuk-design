@@ -24,12 +24,19 @@ bootstrapApplication(App, {
 
 Or call `enableDesignHost()` directly from `main.ts`.
 
-## Scope (MVP stubs)
+## Select mode
+
+When the shell posts `{ type: 'wuk:select-mode', enabled: true }`:
+
+1. The preview shows a crosshair cursor and hover outline.
+2. Click selects a node, locks the outline, and posts `{ type: 'wuk:select', payload }` with a CSS path (`payload.path.cssPath`) to the parent shell.
+
+## Scope (MVP)
 
 | Hook | Status |
 |---|---|
-| `enableDesignHost` / `provideDesignHost` | Stub + postMessage bridge |
-| DOM select / CSS path | Implemented (basic) |
+| `enableDesignHost` / `provideDesignHost` | postMessage bridge |
+| DOM select / CSS path + hover highlight | Implemented |
 | Readonly comment hooks | In-memory stubs |
 | UI-kit component mapping | Out of MVP scope |
 
