@@ -4,12 +4,13 @@
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
-    "build": "nx run-many -t build -p shell,design-sdk,preview-host",
+    "build": "nx run-many -t build -p shell,design-sdk,preview-host,demo-app",
     "dev:shell": "nx serve shell",
     "dev:preview-host": "nx serve preview-host",
+    "dev:demo-app": "nx serve demo-app",
     "serve:shell": "nx serve shell",
     "serve:preview-host": "nx serve preview-host",
-    "typecheck": "nx run-many -t build -p shell,design-sdk,preview-host --configuration=development"
+    "typecheck": "nx run-many -t build -p shell,design-sdk,preview-host,demo-app --configuration=development"
   },
   "engines": {
     "node": ">=20"

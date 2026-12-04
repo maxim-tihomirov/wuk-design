@@ -45,3 +45,7 @@ Thumbs.db
 .claude/settings.local.json
 
 .angular
+
+# preview-host local worktrees (remote clone path; reserved)
+.worktrees
+

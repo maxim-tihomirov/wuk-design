@@ -1,0 +1,23 @@
+{
+  "$schema": "../../examples/design-config/design.config.schema.json",
+  "name": "demo-app",
+  "framework": "angular",
+  "sdk": {
+    "package": "@wuk-design/design-sdk",
+    "entry": "src/app/app.config.ts (provideDesignHost)"
+  },
+  "preview": {
+    "command": "npx nx serve demo-app --host 0.0.0.0 --port {{port}}",
+    "port": 4300,
+    "readyUrl": "/",
+    "cwd": "../.."
+  },
+  "agent": {
+    "sourceRoots": ["src/app"],
+    "styleRoots": ["src"]
+  },
+  "meta": {
+    "fixture": true,
+    "notes": "In-repo Angular fixture for service-hosted ng serve / HMR demos. Not a pilot product app."
+  }
+}
