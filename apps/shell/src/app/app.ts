@@ -14,8 +14,11 @@ import type { SelectPayload } from '@wuk-design/design-sdk';
 import {
   createPreviewSession,
   DEFAULT_PREVIEW_REPO,
+  fetchAgentState,
   fetchHealth,
   PREVIEW_HOST,
+  runAgentEdit,
+  type DraftChange,
 } from './preview-host.api';
 
 interface ChatBubble {
@@ -23,19 +26,18 @@ interface ChatBubble {
   system: boolean;
 }
 
-/** Stub payload the Design Agent will consume later. */
-export interface ChatOutboundStub {
-  text: string;
-  selected?: SelectPayload | null;
-  sentAt: string;
+interface BranchRow {
+  name: string;
+  active: boolean;
+  draft?: boolean;
 }
 
 /**
- * WUK Design shell scaffold.
- * - Embeds live preview iframe
- * - Sidebar overlay: branches + history placeholders
- * - Chat panel with DOM-select context chip
- * - Create MR button placeholder (push only pre-MR)
+ * WUK Design shell.
+ * - Embeds live preview iframe (preview-host → ng serve / HMR)
+ * - Sidebar: design branch + draft history from Design Agent state
+ * - Chat → single Design Agent (edits worktree; branch on first edit; no push)
+ * - Create MR button placeholder (WD-11)
  */
 @Component({
   selector: 'wuk-root',
@@ -52,25 +54,20 @@ export class App implements OnInit {
   private readonly messagesEl =
     viewChild<ElementRef<HTMLElement>>('messagesEl');
 
-  protected readonly branches = [
-    { name: 'design/hero-spacing', active: true },
-    { name: 'design/sidebar-density', active: false },
-  ];
-
-  protected readonly history = [
-    'Adjust hero padding (local draft)',
-    'Tweak button contrast (local draft)',
-  ];
+  protected readonly branches = signal<BranchRow[]>([]);
+  protected readonly history = signal<DraftChange[]>([]);
+  protected readonly sessionId = signal<string | null>(null);
+  protected readonly activeBranch = signal<string | null>(null);
 
   protected readonly previewUrl = signal<string | null>(null);
   protected readonly safePreviewUrl = signal<SafeResourceUrl | null>(null);
   protected readonly mrEnabled = signal(false);
   protected readonly selectMode = signal(false);
   protected readonly selected = signal<SelectPayload | null>(null);
-  protected readonly lastOutbound = signal<ChatOutboundStub | null>(null);
+  protected readonly sending = signal(false);
   protected readonly messages = signal<ChatBubble[]>([
     {
-      text: 'Design Agent not wired yet. Turn on Select, click a node in the preview, then send a message — selection is included in the outbound stub.',
+      text: 'Describe a UI change and Send. Optional: turn on Select, click a node, then chat — the Design Agent uses that DOM path. First edit creates a local design branch (not pushed).',
       system: true,
     },
   ]);
@@ -86,7 +83,6 @@ export class App implements OnInit {
         this.appendSystem(
           `Preview SDK ready${data.version ? ` (v${data.version})` : ''}.`,
         );
-        // Re-assert select mode if the iframe reloaded while select was on.
         if (this.selectMode()) {
           this.postToPreview({ type: 'wuk:select-mode', enabled: true });
         }
@@ -126,16 +122,39 @@ export class App implements OnInit {
       );
       return;
     }
+    this.sessionId.set(session.id);
     this.previewUrl.set(session.previewUrl);
     this.safePreviewUrl.set(
       this.sanitizer.bypassSecurityTrustResourceUrl(session.previewUrl),
     );
+    await this.hydrateAgentState(session.id, session.branch);
     this.appendSystem(
       `Session ${session.id.slice(0, 8)}… ${session.status} at ${session.previewUrl}` +
         (session.worktreePath ? ` (${session.worktreePath})` : '') +
-        '. Edit the fixture and save to verify HMR.',
+        '. Chat → Design Agent edits this worktree; HMR refreshes the iframe.',
     );
     this.mrEnabled.set(true);
+  }
+
+  private async hydrateAgentState(
+    sessionId: string,
+    fallbackBranch?: string,
+  ): Promise<void> {
+    const agent = await fetchAgentState(sessionId);
+    if (agent?.branch) {
+      this.applyAgentState(agent.branch, agent.history ?? []);
+      return;
+    }
+    if (fallbackBranch) {
+      this.activeBranch.set(fallbackBranch);
+      this.branches.set([
+        { name: fallbackBranch, active: true, draft: true },
+      ]);
+    } else {
+      this.activeBranch.set(null);
+      this.branches.set([]);
+      this.history.set([]);
+    }
   }
 
   protected toggleSelectMode(): void {
@@ -154,36 +173,47 @@ export class App implements OnInit {
   }
 
   protected createMr(): void {
-    // TODO: push local drafts, then open MR against the app repo
     this.appendSystem(
-      'Create MR is a placeholder — push happens only immediately before MR.',
+      'Create MR is a placeholder (WD-11) — push happens only immediately before MR. Drafts stay local.',
     );
   }
 
-  protected sendChat(event: Event): void {
+  protected async sendChat(event: Event): Promise<void> {
     event.preventDefault();
     const text = this.chatDraft.trim();
-    if (!text) return;
+    if (!text || this.sending()) return;
 
-    const payload: ChatOutboundStub = {
-      text,
-      selected: this.selected(),
-      sentAt: new Date().toISOString(),
-    };
-    this.lastOutbound.set(payload);
+    const sessionId = this.sessionId();
+    if (!sessionId) {
+      this.appendSystem('No preview session — attach preview first.');
+      return;
+    }
 
-    this.messages.update((list) => [
-      ...list,
-      { text, system: false },
-      {
-        text: payload.selected
-          ? `Outbound stub → agent: text + selected ${payload.selected.path.cssPath}`
-          : 'Outbound stub → agent: text only (no selection).',
-        system: true,
-      },
-    ]);
+    this.messages.update((list) => [...list, { text, system: false }]);
     this.chatDraft = '';
     this.scrollChatToBottom();
+    this.sending.set(true);
+
+    try {
+      const result = await runAgentEdit(sessionId, text, this.selected());
+      if (!result || result.error) {
+        this.appendSystem(
+          result?.reply || result?.error || 'Design Agent edit failed.',
+        );
+        return;
+      }
+
+      this.applyAgentState(result.branch, result.history);
+      this.appendSystem(result.reply);
+      if (result.change?.files?.length) {
+        const files = result.change.files
+          .map((f) => `${f.path} (${f.summary})`)
+          .join(', ');
+        this.appendSystem(`Files: ${files}`);
+      }
+    } finally {
+      this.sending.set(false);
+    }
   }
 
   protected onChatInput(event: Event): void {
@@ -201,6 +231,16 @@ export class App implements OnInit {
       return `${tag}: “${short}”`;
     }
     return tag;
+  }
+
+  protected historyLabel(change: DraftChange): string {
+    return change.summary || change.message;
+  }
+
+  private applyAgentState(branch: string, history: DraftChange[]): void {
+    this.activeBranch.set(branch);
+    this.branches.set([{ name: branch, active: true, draft: true }]);
+    this.history.set(history);
   }
 
   private postToPreview(message: { type: string; enabled?: boolean }): void {

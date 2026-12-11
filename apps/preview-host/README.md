@@ -11,15 +11,29 @@ Nest remains an option later if the API grows.
 
 ## Role (locked)
 
-Per MVP spec §8:
+Per MVP spec §8 / §5:
 
 1. Resolve a target app path (local today; clone/worktree later).
 2. Read **`design.config`** for the serve command / port / cwd.
 3. Start and keep **`ng serve` / `nx serve`** (HMR) for that app.
-4. The Design Agent only **edits files** in the worktree — it does **not** host the preview process.
-5. The shell embeds the returned `previewUrl` in an iframe.
+4. Host the **single Design Agent**: chat → file edits in the worktree; create a **local** design branch on first edit; keep draft history. **Never push** here (Create MR is WD-11).
+5. The agent does **not** host the preview process — HMR comes from the supervised serve.
+6. The shell embeds the returned `previewUrl` in an iframe.
 
 CI / static redeploy is **not** the primary feedback loop.
+
+### Design Agent API
+
+```
+POST /sessions/:id/agent/edit
+  { "message": "Change headline to …", "selected": { … }? }
+  → { change, branch, branchCreated, history, reply, session, agent }
+
+GET /sessions/:id/agent
+  → { session, agent: { branch, history, branches } }
+```
+
+LLM backend is swappable (`WUK_DESIGN_LLM_ADAPTER`, default `mock`). The mock adapter applies deterministic edits to the demo-app fixture so local demos work without secrets.
 
 ## Flow (implemented for local paths)
 
@@ -59,7 +73,9 @@ Repeated `POST /sessions` for the **same app path** reuses the running session (
 | Session records + CORS | Done |
 | Local path + `design.config` | Done |
 | Spawn / supervise `nx serve` / `ng serve` | Done (in-repo `demo-app`) |
+| Design Agent edit loop (mock adapter + history) | Done (local branch, no push) |
 | Remote clone / git worktree | TODO |
+| Push + Create MR | TODO (WD-11) |
 | Graceful shutdown of children | Done |
 
 ## Run locally
@@ -86,3 +102,4 @@ Then open the returned `previewUrl` (typically `http://127.0.0.1:4300`) or use t
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `8787` | HTTP listen port |
+| `WUK_DESIGN_LLM_ADAPTER` | `mock` | Design Agent LLM adapter id (`mock` for local/dev) |

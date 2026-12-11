@@ -1,4 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { DesignAgent } from './agent/design-agent';
+import type {
+  AgentEditRequest,
+  AgentEditResult,
+  AgentStateSnapshot,
+} from './agent/types';
 import {
   applyPortToCommand,
   loadDesignConfig,
@@ -31,6 +37,8 @@ export class SessionManager {
   /** Deduplicate concurrent creates for the same app path (Nx locks one serve). */
   private readonly inflightByApp = new Map<string, Promise<PreviewSession>>();
   private readonly workspaceRoot: string;
+  /** One Design Agent for all sessions (MVP: single agent, not a second peer). */
+  readonly designAgent = new DesignAgent();
 
   constructor(workspaceRoot = findWorkspaceRoot()) {
     this.workspaceRoot = workspaceRoot;
@@ -42,6 +50,33 @@ export class SessionManager {
 
   get(id: string): PreviewSession | undefined {
     return this.sessions.get(id)?.record;
+  }
+
+  getAgentState(sessionId: string): AgentStateSnapshot | null {
+    if (!this.sessions.has(sessionId)) return null;
+    return this.designAgent.getState(sessionId);
+  }
+
+  async runAgentEdit(
+    sessionId: string,
+    request: AgentEditRequest,
+  ): Promise<AgentEditResult> {
+    const internal = this.sessions.get(sessionId);
+    if (!internal) {
+      throw new Error('session not found');
+    }
+    if (internal.record.status !== 'running' || !internal.record.worktreePath) {
+      throw new Error('session is not running with a worktree');
+    }
+    const result = await this.designAgent.edit({
+      sessionId,
+      worktreePath: internal.record.worktreePath,
+      sourceRoots: internal.record.agent?.sourceRoots,
+      styleRoots: internal.record.agent?.styleRoots,
+      request,
+    });
+    internal.record.branch = result.branch;
+    return result;
   }
 
   async create(req: CreateSessionRequest): Promise<PreviewSession> {
@@ -98,6 +133,10 @@ export class SessionManager {
       record.status = 'starting';
 
       const config = loadDesignConfig(appPath);
+      record.agent = {
+        sourceRoots: config.agent?.sourceRoots ?? ['src'],
+        styleRoots: config.agent?.styleRoots ?? ['src'],
+      };
       const preferredPort = req.port ?? config.preview.port ?? 4300;
       const port = await findFreePort(preferredPort);
       const command = applyPortToCommand(config.preview.command, port);

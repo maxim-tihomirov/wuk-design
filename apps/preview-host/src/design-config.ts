@@ -8,10 +8,17 @@ export interface DesignConfigPreview {
   cwd?: string;
 }
 
+export interface DesignConfigAgent {
+  sourceRoots?: string[];
+  styleRoots?: string[];
+  uiKit?: string;
+}
+
 export interface DesignConfig {
   name?: string;
   framework?: string;
   preview: DesignConfigPreview;
+  agent?: DesignConfigAgent;
 }
 
 const CONFIG_NAMES = [

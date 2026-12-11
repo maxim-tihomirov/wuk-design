@@ -7,22 +7,22 @@ This repository is an **Nx** monorepo (Nx 24 + **Angular 22**) for the WUK Desig
 ## Architecture
 
 ```
-apps/shell              Angular app — preview iframe, chat placeholder, MR button, overlay chrome
-apps/preview-host       Plain Node (@nx/node, not Nest) — owns worktrees + `ng serve` / HMR
+apps/shell              Angular app — preview iframe, chat → Design Agent, MR button, overlay chrome
+apps/preview-host       Plain Node (@nx/node, not Nest) — owns worktrees + `ng serve` / HMR + Design Agent
 apps/demo-app           In-repo Angular fixture for local HMR demos (design.config + design-sdk)
 libs/design-sdk         Angular library — provideDesignHost / enableDesignHost, DOM select/path, comments
 examples/design-config  design.config JSON Schema + example for app repos
 ```
 
-**Why plain Node for preview-host?** It is an infra process (worktree + spawn `ng serve`). A thin `/health` + `/sessions` API does not need Nest yet; Nest remains optional if the API grows. See `apps/preview-host/README.md`.
+**Why plain Node for preview-host?** It is an infra process (worktree + spawn `ng serve` + agent file edits). A thin HTTP API does not need Nest yet; Nest remains optional if the API grows. See `apps/preview-host/README.md`.
 
 **Locked decisions**
 
 - Shell wraps / embeds the live preview URL.
 - Preview process (`ng serve` + HMR) is hosted by **preview-host**, not by the Design Agent.
+- The **single** Design Agent only edits files in the worktree; HMR refreshes the preview.
 - Apps integrate via a thin SDK + `design.config`.
-- One Design Agent later (not in this repo milestone).
-- Drafts stay off-remote until the explicit **Create MR** action.
+- Design branch is created on **first edit**; drafts stay off-remote until the explicit **Create MR** action.
 
 ## Requirements
 
@@ -37,7 +37,7 @@ npm install
 
 ## Run locally (live preview + HMR)
 
-Terminal A — preview host (starts / supervises `nx serve` for the target app):
+Terminal A — preview host (starts / supervises `nx serve` for the target app + Design Agent API):
 
 ```bash
 npm run dev:preview-host
@@ -55,27 +55,45 @@ npm run dev:shell
 
 Open **http://127.0.0.1:4200**. The shell health-checks preview-host and creates a session for `local://demo-app`. Preview-host reads `apps/demo-app/design.config.json`, allocates a port (default **4300**), runs `npx nx serve demo-app`, and returns the live `previewUrl`. The shell embeds that URL in the iframe.
 
-### Demo HMR
+### Demo HMR (manual file edit)
 
 1. With both processes running and the shell showing the demo-app preview.
 2. Edit `apps/demo-app/src/app/app.ts` — change the `headline` string — and save.
-3. The iframe updates via Angular HMR without a full redeploy. Preview-host keeps the serve process; no Design Agent is involved yet.
+3. The iframe updates via Angular HMR without a full redeploy.
 
 ### Demo DOM select → chat
 
 1. With shell + preview-host running and the demo-app iframe live.
 2. Click **Select** in the top bar (label becomes **Select · on**).
 3. Hover elements in the preview — they outline; click one (e.g. the headline or a button).
-4. The chat panel shows a **Target** chip with the CSS path. Type a message and **Send** — the outbound stub includes `{ text, selected }` (logged as a system line; Design Agent not wired yet).
-5. Click **Select · on** again to leave select mode, or × on the chip to clear the target.
+4. The chat panel shows a **Target** chip with the CSS path.
 
-Optional API check:
+### Demo chat → Design Agent → HMR
+
+1. With shell + preview-host running and the demo-app iframe live.
+2. (Optional) Select a target node as above.
+3. In chat, send e.g. `Change headline to Design Agent works`.
+4. Preview-host’s Design Agent (default **mock** adapter) edits `apps/demo-app` in the session worktree, creates a **local** `design/…` branch on first edit (no push), and records draft history in the sidebar.
+5. The iframe updates via HMR from the same `ng serve` process.
+
+API equivalent:
 
 ```bash
-curl -s -X POST http://127.0.0.1:8787/sessions \
+# create session
+SESSION=$(curl -s -X POST http://127.0.0.1:8787/sessions \
   -H 'content-type: application/json' \
-  -d '{"repo":"local://demo-app"}'
+  -d '{"repo":"local://demo-app"}' | jq -r .session.id)
+
+# chat → agent edit (uses DOM path when provided)
+curl -s -X POST "http://127.0.0.1:8787/sessions/$SESSION/agent/edit" \
+  -H 'content-type: application/json' \
+  -d '{"message":"Change headline to Design Agent works"}' | jq .
+
+# draft history / branch state
+curl -s "http://127.0.0.1:8787/sessions/$SESSION/agent" | jq .
 ```
+
+LLM adapter: set `WUK_DESIGN_LLM_ADAPTER=mock` (default). Real LLM adapters can be plugged in via the same interface when credentials exist — the orchestration stays one Design Agent.
 
 ## Build
 
@@ -92,8 +110,8 @@ npm run build
 
 ## Out of scope in this milestone
 
-- Full Design Agent (chat → code)
-- Push / Create MR implementation
+- Push / Create MR implementation (WD-11)
+- Readonly DOM comments UI (WD-9)
 - Remote git clone + worktree for external pilot repos
 - Auth / backend mocks (open questions in the MVP spec)
 

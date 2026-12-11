@@ -3,6 +3,7 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from 'node:http';
+import type { AgentEditRequest } from './agent/types';
 import { SessionManager } from './session-manager';
 import type { CreateSessionRequest } from './types';
 
@@ -69,6 +70,43 @@ export function createPreviewHostServer(manager = new SessionManager()) {
         return;
       }
 
+      const agentEditMatch = pathname.match(
+        /^\/sessions\/([^/]+)\/agent\/edit$/,
+      );
+      if (agentEditMatch && req.method === 'POST') {
+        const id = agentEditMatch[1];
+        if (!manager.get(id)) {
+          sendJson(res, 404, { error: 'session not found' });
+          return;
+        }
+        const body = await readJson<AgentEditRequest>(req);
+        if (!body.message?.trim()) {
+          sendJson(res, 400, { error: 'message is required' });
+          return;
+        }
+        const result = await manager.runAgentEdit(id, body);
+        const session = manager.get(id);
+        sendJson(res, 200, { ...result, session, agent: manager.getAgentState(id) });
+        return;
+      }
+
+      const agentStateMatch = pathname.match(
+        /^\/sessions\/([^/]+)\/agent$/,
+      );
+      if (agentStateMatch && req.method === 'GET') {
+        const id = agentStateMatch[1];
+        const agent = manager.getAgentState(id);
+        if (!agent) {
+          sendJson(res, 404, { error: 'session not found' });
+          return;
+        }
+        sendJson(res, 200, {
+          session: manager.get(id),
+          agent,
+        });
+        return;
+      }
+
       const sessionMatch = pathname.match(/^\/sessions\/([^/]+)$/);
       if (sessionMatch) {
         const id = sessionMatch[1];
@@ -78,7 +116,10 @@ export function createPreviewHostServer(manager = new SessionManager()) {
             sendJson(res, 404, { error: 'session not found' });
             return;
           }
-          sendJson(res, 200, { session });
+          sendJson(res, 200, {
+            session,
+            agent: manager.getAgentState(id),
+          });
           return;
         }
         if (req.method === 'DELETE') {
