@@ -65,6 +65,17 @@ export interface CreateMrResponse {
 export interface SwitchBranchResponse {
   branch: string;
   reply: string;
+  materialized?: boolean;
+  agent?: AgentState;
+  session?: PreviewSession;
+  error?: string;
+}
+
+export interface NewBranchResponse {
+  branch: string;
+  created: boolean;
+  materialized: boolean;
+  reply: string;
   agent?: AgentState;
   session?: PreviewSession;
   error?: string;
@@ -274,7 +285,7 @@ export async function addComment(
   }
 }
 
-/** Select which local design/* branch Create MR will push. */
+/** Select which local design/* branch Create MR will push; restores worktree from tip. */
 export async function switchDesignBranch(
   sessionId: string,
   branch: string,
@@ -303,6 +314,44 @@ export async function switchDesignBranch(
     return {
       branch: '',
       reply: `Branch switch unreachable: ${messageText}`,
+      error: messageText,
+    };
+  }
+}
+
+/** Create a fresh local design/* branch from the MR base and make it active. */
+export async function createNewDesignBranch(
+  sessionId: string,
+  name?: string,
+): Promise<NewBranchResponse> {
+  try {
+    const res = await fetch(
+      `${PREVIEW_HOST}/sessions/${sessionId}/agent/new-branch`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(name ? { name } : {}),
+      },
+    );
+    const data = (await res.json()) as NewBranchResponse & { error?: string };
+    if (!res.ok) {
+      return {
+        branch: data.branch ?? '',
+        created: false,
+        materialized: false,
+        reply: data.error ?? `New branch failed (${res.status})`,
+        error: data.error ?? `HTTP ${res.status}`,
+        agent: data.agent,
+      };
+    }
+    return data;
+  } catch (err) {
+    const messageText = err instanceof Error ? err.message : String(err);
+    return {
+      branch: '',
+      created: false,
+      materialized: false,
+      reply: `New branch unreachable: ${messageText}`,
       error: messageText,
     };
   }

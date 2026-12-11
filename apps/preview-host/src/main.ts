@@ -22,6 +22,12 @@ server.listen(port, () => {
     `[preview-host] POST /sessions/:id/agent/edit  { "message", "selected?" }`,
   );
   console.log(`[preview-host] GET  /sessions/:id/agent`);
+  console.log(
+    `[preview-host] POST /sessions/:id/agent/branch  { "branch" }`,
+  );
+  console.log(
+    `[preview-host] POST /sessions/:id/agent/new-branch  { "name"? }`,
+  );
   console.log(`[preview-host] GET  /sessions/:id/comments`);
   console.log(
     `[preview-host] POST /sessions/:id/comments  { "body", "path" }`,

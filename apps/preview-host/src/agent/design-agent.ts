@@ -8,6 +8,7 @@ import {
   findGitRoot,
   listLocalDesignBranches,
   localBranchExists,
+  materializeBranchPaths,
   resolveDesignBranchStartPoint,
 } from './git-branch';
 import {
@@ -24,6 +25,7 @@ import type {
   DesignBranchInfo,
   DraftChange,
   LlmAdapter,
+  NewBranchResult,
   SwitchBranchResult,
 } from './types';
 
@@ -207,14 +209,106 @@ export class DesignAgent {
       throw new Error(`Local branch not found: ${branch}`);
     }
 
+    const materialized = await this.materializeWorktree(
+      repoRoot,
+      worktreePath,
+      branch,
+    );
+
     const state = this.ensureState(opts.sessionId);
     state.branch = branch;
     const agent = await this.getState(opts.sessionId, worktreePath);
     return {
       branch,
       agent,
-      reply: `Active design branch set to \`${branch}\`. Create MR will push this branch.`,
+      materialized,
+      reply: materialized
+        ? `Switched to \`${branch}\` and restored preview files from that tip. Create MR will push this branch.`
+        : `Active design branch set to \`${branch}\`. Create MR will push this branch.`,
     };
+  }
+
+  /**
+   * Create a fresh local design/* branch from the MR base and make it active.
+   * Materializes the start-point into the worktree so the preview resets to base.
+   */
+  async createNewBranch(opts: {
+    sessionId: string;
+    worktreePath: string;
+    name?: string;
+  }): Promise<NewBranchResult> {
+    const worktreePath = resolve(opts.worktreePath);
+    const repoRoot = findGitRoot(worktreePath);
+    if (!repoRoot) {
+      throw new Error('No git repository found for this session worktree');
+    }
+
+    const base = await resolveDefaultBaseBranch(repoRoot);
+    const startPoint = await resolveDesignBranchStartPoint(repoRoot, base);
+    let branch = this.normalizeDesignBranchName(
+      opts.name?.trim() || `draft-${Date.now().toString(36).slice(-5)}`,
+    );
+    if (await localBranchExists(repoRoot, branch)) {
+      branch = `${branch}-${Date.now().toString(36).slice(-3)}`;
+    }
+
+    const ensured = await ensureLocalBranch(repoRoot, branch, startPoint);
+    const materialized = await this.materializeWorktree(
+      repoRoot,
+      worktreePath,
+      branch,
+    );
+
+    const state = this.ensureState(opts.sessionId);
+    state.branch = branch;
+    if (!state.branchMeta.has(branch)) {
+      state.branchMeta.set(branch, { pushed: false });
+    }
+
+    const agent = await this.getState(opts.sessionId, worktreePath);
+    return {
+      branch,
+      created: ensured.created,
+      materialized,
+      agent,
+      reply: ensured.created
+        ? `Created local branch \`${branch}\` from \`${startPoint}\` (not pushed). Chat edits will land here.`
+        : `Active design branch set to \`${branch}\` (already existed locally).`,
+    };
+  }
+
+  private async materializeWorktree(
+    repoRoot: string,
+    worktreePath: string,
+    branch: string,
+  ): Promise<boolean> {
+    const rel = relative(repoRoot, worktreePath);
+    if (!rel || rel.startsWith('..') || rel === '.') {
+      // Refuse to rewrite the entire repo root; design apps live under a subpath.
+      console.warn(
+        `[design-agent] skip materialize for ${branch}: worktree is not a repo subpath`,
+      );
+      return false;
+    }
+    await materializeBranchPaths({
+      repoRoot,
+      branch,
+      paths: [rel],
+    });
+    return true;
+  }
+
+  private normalizeDesignBranchName(raw: string): string {
+    const trimmed = raw.trim().replace(/^refs\/heads\//, '');
+    const withPrefix = trimmed.startsWith('design/')
+      ? trimmed
+      : `design/${trimmed}`;
+    const slug = withPrefix
+      .toLowerCase()
+      .replace(/[^a-z0-9/._-]+/g, '-')
+      .replace(/\/+/g, '/')
+      .replace(/^-+|-+$/g, '');
+    return slug.startsWith('design/') ? slug.slice(0, 80) : `design/${slug.slice(0, 72)}`;
   }
 
   async createMr(opts: {

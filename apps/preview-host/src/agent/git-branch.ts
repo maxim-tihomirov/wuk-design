@@ -104,6 +104,37 @@ export async function pushBranchToOrigin(
   }
 }
 
+/**
+ * Restore worktree paths from a branch tip without switching HEAD.
+ * Used when the shell switches the active design branch so HMR reflects it.
+ */
+export async function materializeBranchPaths(opts: {
+  repoRoot: string;
+  branch: string;
+  /** Paths relative to repoRoot (directories or files). */
+  paths: string[];
+}): Promise<void> {
+  const { repoRoot, branch, paths } = opts;
+  const cleaned = paths.map((p) => p.trim()).filter(Boolean);
+  if (cleaned.length === 0) {
+    throw new Error('materializeBranchPaths requires at least one path');
+  }
+  if (!(await localBranchExists(repoRoot, branch))) {
+    throw new Error(`Local branch not found: ${branch}`);
+  }
+  const result = await runGit(repoRoot, [
+    'checkout',
+    branch,
+    '--',
+    ...cleaned,
+  ]);
+  if (result.code !== 0) {
+    throw new Error(
+      `Failed to materialize ${branch} into worktree: ${result.stderr || result.stdout}`,
+    );
+  }
+}
+
 export async function getOriginRemoteUrl(
   repoRoot: string,
 ): Promise<string | null> {

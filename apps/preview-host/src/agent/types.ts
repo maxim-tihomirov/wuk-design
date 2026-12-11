@@ -107,4 +107,19 @@ export interface SwitchBranchResult {
   branch: string;
   agent: AgentStateSnapshot;
   reply: string;
+  /** True when worktree files were restored from the branch tip. */
+  materialized?: boolean;
+}
+
+export interface NewBranchRequest {
+  /** Optional slug / name; `design/` prefix is added when missing. */
+  name?: string;
+}
+
+export interface NewBranchResult {
+  branch: string;
+  created: boolean;
+  agent: AgentStateSnapshot;
+  reply: string;
+  materialized: boolean;
 }
