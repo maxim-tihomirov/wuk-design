@@ -8,7 +8,7 @@ import { Component } from '@angular/core';
 })
 export class App {
   /** Visible marker for HMR demos — edit this string and save to see live update. */
-  protected readonly headline = 'Live fixture preview';
+  protected readonly headline = 'WD-11 Create MR demo';
   protected readonly subcopy =
     'Served by preview-host via ng serve. Edit apps/demo-app/src/app/app.ts and save to verify HMR.';
 }
