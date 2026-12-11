@@ -10,18 +10,21 @@ import {
   viewChild,
 } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import type { SelectPayload } from '@wuk-design/design-sdk';
+import type { ReadonlyComment, SelectPayload } from '@wuk-design/design-sdk';
 import {
+  addComment,
   createMergeRequest,
   createPreviewSession,
   DEFAULT_PREVIEW_REPO,
   fetchAgentState,
+  fetchComments,
   fetchHealth,
   PREVIEW_HOST,
   runAgentEdit,
   switchDesignBranch,
   type DesignBranchInfo,
   type DraftChange,
+  type SessionComment,
 } from './preview-host.api';
 
 interface ChatBubble {
@@ -35,6 +38,7 @@ interface ChatBubble {
  * - Sidebar: design branches + switch + draft history
  * - Chat → single Design Agent (edits worktree; branch on first edit; no push)
  * - Create MR: push active design branch then open MR (explicit button only)
+ * - Readonly DOM comments: list/add in sidebar; markers via design-sdk in preview
  */
 @Component({
   selector: 'wuk-root',
@@ -53,6 +57,7 @@ export class App implements OnInit {
 
   protected readonly branches = signal<DesignBranchInfo[]>([]);
   protected readonly history = signal<DraftChange[]>([]);
+  protected readonly comments = signal<SessionComment[]>([]);
   protected readonly sessionId = signal<string | null>(null);
   protected readonly activeBranch = signal<string | null>(null);
   protected readonly lastMrUrl = signal<string | null>(null);
@@ -65,13 +70,15 @@ export class App implements OnInit {
   protected readonly sending = signal(false);
   protected readonly creatingMr = signal(false);
   protected readonly switchingBranch = signal(false);
+  protected readonly addingComment = signal(false);
   protected readonly messages = signal<ChatBubble[]>([
     {
-      text: 'Describe a UI change and Send. Optional: turn on Select, click a node, then chat — the Design Agent uses that DOM path. First edit creates a local design branch (not pushed). Use Create MR when ready to push + open the merge request.',
+      text: 'Describe a UI change and Send. Optional: turn on Select, click a node, then chat — the Design Agent uses that DOM path. First edit creates a local design branch (not pushed). Use Create MR when ready to push + open the merge request. Readonly comments: Select a node, add a note in Comments (sidebar) — markers appear in the preview.',
       system: true,
     },
   ]);
   protected chatDraft = '';
+  protected commentDraft = '';
 
   ngOnInit(): void {
     const onMessage = (event: MessageEvent) => {
@@ -86,6 +93,7 @@ export class App implements OnInit {
         if (this.selectMode()) {
           this.postToPreview({ type: 'wuk:select-mode', enabled: true });
         }
+        this.syncCommentsToPreview();
       }
       if (data.type === 'wuk:select' && data.payload) {
         this.selected.set(data.payload);
@@ -128,6 +136,7 @@ export class App implements OnInit {
       this.sanitizer.bypassSecurityTrustResourceUrl(session.previewUrl),
     );
     await this.hydrateAgentState(session.id, session.branch);
+    await this.hydrateComments(session.id);
     this.appendSystem(
       `Session ${session.id.slice(0, 8)}… ${session.status} at ${session.previewUrl}` +
         (session.worktreePath ? ` (${session.worktreePath})` : '') +
@@ -192,10 +201,55 @@ export class App implements OnInit {
       } else {
         this.activeBranch.set(result.branch);
       }
+      await this.hydrateComments(sessionId);
       this.appendSystem(result.reply);
     } finally {
       this.switchingBranch.set(false);
     }
+  }
+
+  protected onCommentInput(event: Event): void {
+    this.commentDraft = (event.target as HTMLTextAreaElement).value;
+  }
+
+  protected async submitComment(event: Event): Promise<void> {
+    event.preventDefault();
+    const body = this.commentDraft.trim();
+    const selected = this.selected();
+    const sessionId = this.sessionId();
+    if (!body || !selected || !sessionId || this.addingComment()) return;
+
+    this.addingComment.set(true);
+    try {
+      const result = await addComment(sessionId, {
+        body,
+        path: selected.path,
+        author: 'designer',
+      });
+      if (result.error) {
+        this.appendSystem(result.error);
+        return;
+      }
+      this.comments.set(result.comments);
+      this.commentDraft = '';
+      this.syncCommentsToPreview(result.comments);
+      this.appendSystem(
+        `Comment added on ${selected.path.tagName ?? 'node'} (${result.comments.length} on branch).`,
+      );
+    } finally {
+      this.addingComment.set(false);
+    }
+  }
+
+  protected commentPathLabel(comment: SessionComment): string {
+    const tag = comment.path.tagName ?? 'node';
+    const snippet = comment.path.textSnippet?.trim();
+    if (snippet) {
+      const short =
+        snippet.length > 24 ? `${snippet.slice(0, 24)}…` : snippet;
+      return `${tag}: “${short}”`;
+    }
+    return comment.path.cssPath;
   }
 
   protected async createMr(): Promise<void> {
@@ -272,6 +326,10 @@ export class App implements OnInit {
       if (!active?.mrUrl) {
         this.lastMrUrl.set(null);
       }
+      // First edit may migrate session-scoped comments onto the new branch.
+      if (result.branchCreated) {
+        await this.hydrateComments(sessionId);
+      }
       this.appendSystem(result.reply);
       if (result.change?.files?.length) {
         const files = result.change.files
@@ -344,7 +402,26 @@ export class App implements OnInit {
     });
   }
 
-  private postToPreview(message: { type: string; enabled?: boolean }): void {
+  private async hydrateComments(sessionId: string): Promise<void> {
+    const result = await fetchComments(sessionId);
+    if (result.error) {
+      this.appendSystem(`Comments load failed: ${result.error}`);
+      return;
+    }
+    this.comments.set(result.comments);
+    this.syncCommentsToPreview(result.comments);
+  }
+
+  private syncCommentsToPreview(list?: ReadonlyComment[]): void {
+    const comments = list ?? this.comments();
+    this.postToPreview({ type: 'wuk:comments', comments });
+  }
+
+  private postToPreview(message: {
+    type: string;
+    enabled?: boolean;
+    comments?: ReadonlyComment[];
+  }): void {
     const frame = this.previewFrame()?.nativeElement;
     frame?.contentWindow?.postMessage(message, '*');
   }

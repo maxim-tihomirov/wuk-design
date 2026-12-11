@@ -152,6 +152,61 @@ export function createPreviewHostServer(manager = new SessionManager()) {
         return;
       }
 
+      const commentsMatch = pathname.match(
+        /^\/sessions\/([^/]+)\/comments$/,
+      );
+      if (commentsMatch) {
+        const id = commentsMatch[1];
+        if (!manager.get(id)) {
+          sendJson(res, 404, { error: 'session not found' });
+          return;
+        }
+        if (req.method === 'GET') {
+          const comments = await manager.listComments(id);
+          sendJson(res, 200, {
+            comments,
+            branch: manager.get(id)?.branch ?? null,
+          });
+          return;
+        }
+        if (req.method === 'POST') {
+          const body = await readJson<{
+            body?: string;
+            path?: {
+              cssPath?: string;
+              xpath?: string;
+              tagName?: string;
+              textSnippet?: string;
+            };
+            author?: string;
+          }>(req);
+          if (!body.body?.trim()) {
+            sendJson(res, 400, { error: 'body is required' });
+            return;
+          }
+          if (!body.path?.cssPath?.trim()) {
+            sendJson(res, 400, { error: 'path.cssPath is required' });
+            return;
+          }
+          const comment = await manager.addComment(id, {
+            body: body.body,
+            path: {
+              cssPath: body.path.cssPath,
+              xpath: body.path.xpath,
+              tagName: body.path.tagName,
+              textSnippet: body.path.textSnippet,
+            },
+            author: body.author,
+          });
+          sendJson(res, 201, {
+            comment,
+            comments: await manager.listComments(id),
+            branch: manager.get(id)?.branch ?? null,
+          });
+          return;
+        }
+      }
+
       const sessionMatch = pathname.match(/^\/sessions\/([^/]+)$/);
       if (sessionMatch) {
         const id = sessionMatch[1];

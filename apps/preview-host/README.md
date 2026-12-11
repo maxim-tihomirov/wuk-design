@@ -39,7 +39,16 @@ POST /sessions/:id/agent/branch
 POST /sessions/:id/agent/create-mr
   { "title"?, "body"?, "base"? }
   → { branch, base, mrUrl, pushed, adapterId, reply, agent, session }
+
+GET /sessions/:id/comments
+  → { comments, branch }   # active design branch (or null before first edit)
+
+POST /sessions/:id/comments
+  { "body": "…", "path": { "cssPath": "…" }, "author"? }
+  → { comment, comments, branch }
 ```
+
+Readonly comments are persisted under `<workspace>/.wuk-design/comments/<sessionId>.json` (gitignored), keyed by session + design branch. No threaded review / approve — shell + design-sdk only place/view markers.
 
 LLM backend is swappable (`WUK_DESIGN_LLM_ADAPTER`, default `mock`). The mock adapter applies deterministic edits to the demo-app fixture so local demos work without secrets.
 
@@ -84,6 +93,7 @@ Repeated `POST /sessions` for the **same app path** reuses the running session (
 | Local path + `design.config` | Done |
 | Spawn / supervise `nx serve` / `ng serve` | Done (in-repo `demo-app`) |
 | Design Agent edit loop (mock adapter + history) | Done (local branch until Create MR) |
+| Readonly DOM comments (session/branch JSON store) | Done |
 | Remote clone / git worktree | TODO |
 | Push + Create MR (GitHub adapter + mock) | Done (explicit button only) |
 | Graceful shutdown of children | Done |

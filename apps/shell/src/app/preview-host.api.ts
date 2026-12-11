@@ -1,4 +1,4 @@
-import type { SelectPayload } from '@wuk-design/design-sdk';
+import type { DomPath, ReadonlyComment, SelectPayload } from '@wuk-design/design-sdk';
 
 export interface PreviewSession {
   id: string;
@@ -199,6 +199,78 @@ export async function createMergeRequest(
       reply: `Create MR unreachable: ${messageText}`,
       error: messageText,
     };
+  }
+}
+
+/** Readonly DOM comments for the session's active design branch. */
+export interface SessionComment extends ReadonlyComment {
+  sessionId?: string;
+  branch?: string | null;
+}
+
+export interface CommentsResponse {
+  comments: SessionComment[];
+  branch: string | null;
+  error?: string;
+}
+
+export async function fetchComments(
+  sessionId: string,
+): Promise<CommentsResponse> {
+  try {
+    const res = await fetch(
+      `${PREVIEW_HOST}/sessions/${sessionId}/comments`,
+    );
+    const data = (await res.json()) as CommentsResponse & { error?: string };
+    if (!res.ok) {
+      return {
+        comments: [],
+        branch: null,
+        error: data.error ?? `HTTP ${res.status}`,
+      };
+    }
+    return {
+      comments: data.comments ?? [],
+      branch: data.branch ?? null,
+    };
+  } catch (err) {
+    const messageText = err instanceof Error ? err.message : String(err);
+    return { comments: [], branch: null, error: messageText };
+  }
+}
+
+export async function addComment(
+  sessionId: string,
+  input: { body: string; path: DomPath; author?: string },
+): Promise<CommentsResponse & { comment?: SessionComment }> {
+  try {
+    const res = await fetch(
+      `${PREVIEW_HOST}/sessions/${sessionId}/comments`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      },
+    );
+    const data = (await res.json()) as CommentsResponse & {
+      comment?: SessionComment;
+      error?: string;
+    };
+    if (!res.ok) {
+      return {
+        comments: data.comments ?? [],
+        branch: data.branch ?? null,
+        error: data.error ?? `HTTP ${res.status}`,
+      };
+    }
+    return {
+      comment: data.comment,
+      comments: data.comments ?? [],
+      branch: data.branch ?? null,
+    };
+  } catch (err) {
+    const messageText = err instanceof Error ? err.message : String(err);
+    return { comments: [], branch: null, error: messageText };
   }
 }
 

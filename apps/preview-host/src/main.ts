@@ -22,6 +22,10 @@ server.listen(port, () => {
     `[preview-host] POST /sessions/:id/agent/edit  { "message", "selected?" }`,
   );
   console.log(`[preview-host] GET  /sessions/:id/agent`);
+  console.log(`[preview-host] GET  /sessions/:id/comments`);
+  console.log(
+    `[preview-host] POST /sessions/:id/comments  { "body", "path" }`,
+  );
 });
 
 async function shutdown(signal: string) {

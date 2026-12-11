@@ -90,6 +90,47 @@
         opening the MR.
       </p>
     }
+
+    <h2 class="panel__title history-title">Comments</h2>
+    <p class="chat__hint">
+      Readonly notes on DOM paths — no approve thread. Review stays in the MR.
+    </p>
+    @if (comments().length === 0) {
+      <p class="chat__hint draft-hint">
+        No comments on this branch yet. Select a node, then add one below.
+      </p>
+    } @else {
+      <ul class="comment-list">
+        @for (c of comments(); track c.id) {
+          <li class="comment-item" [title]="c.path.cssPath">
+            <span class="comment-item__path">{{ commentPathLabel(c) }}</span>
+            <span class="comment-item__body">{{ c.body }}</span>
+          </li>
+        }
+      </ul>
+    }
+    <form class="comment-form" (submit)="submitComment($event)">
+      <textarea
+        [value]="commentDraft"
+        (input)="onCommentInput($event)"
+        name="comment"
+        rows="2"
+        placeholder="{{
+          selected()
+            ? 'Readonly note for the selected node…'
+            : 'Select a node in the preview first…'
+        }}"
+        aria-label="Readonly comment"
+        [disabled]="!selected() || addingComment()"
+      ></textarea>
+      <button
+        type="submit"
+        class="btn"
+        [disabled]="!selected() || addingComment() || !commentDraft.trim()"
+      >
+        {{ addingComment() ? 'Adding…' : 'Add comment' }}
+      </button>
+    </form>
   </aside>
 
   <main class="preview-stage">
