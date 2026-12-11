@@ -25,11 +25,11 @@
       <button
         type="button"
         class="btn btn--primary"
-        title="Push drafts + open MR — not implemented yet (WD-11)"
-        [disabled]="!mrEnabled()"
+        title="Push the active design branch, then open an MR against main"
+        [disabled]="!mrEnabled() || creatingMr() || !activeBranch()"
         (click)="createMr()"
       >
-        Create MR
+        {{ creatingMr() ? 'Creating MR…' : 'Create MR' }}
       </button>
     </div>
   </header>
@@ -44,10 +44,23 @@
       <ul class="branch-list">
         @for (b of branches(); track b.name) {
           <li class="branch-item" [class.is-active]="b.active">
-            {{ b.name }}
-            @if (b.draft) {
-              <span class="branch-item__meta">local</span>
-            }
+            <button
+              type="button"
+              class="branch-item__btn"
+              [disabled]="switchingBranch() || b.active"
+              [attr.aria-current]="b.active ? 'true' : null"
+              [title]="
+                b.active
+                  ? 'Active design branch'
+                  : 'Switch active branch before Create MR'
+              "
+              (click)="selectBranch(b)"
+            >
+              <span class="branch-item__name">{{ b.name }}</span>
+              @if (branchMetaLabel(b); as meta) {
+                <span class="branch-item__meta">{{ meta }}</span>
+              }
+            </button>
           </li>
         }
       </ul>
@@ -64,9 +77,19 @@
         }
       </ul>
     }
-    <p class="chat__hint draft-hint">
-      Drafts stay off-remote until Create MR. Branch is created on first edit.
-    </p>
+    @if (lastMrUrl(); as mrUrl) {
+      <p class="chat__hint draft-hint">
+        Last MR:
+        <a class="mr-link" [href]="mrUrl" target="_blank" rel="noopener noreferrer">{{
+          mrUrl
+        }}</a>
+      </p>
+    } @else {
+      <p class="chat__hint draft-hint">
+        Drafts stay off-remote until Create MR. Switch branches here before
+        opening the MR.
+      </p>
+    }
   </aside>
 
   <main class="preview-stage">

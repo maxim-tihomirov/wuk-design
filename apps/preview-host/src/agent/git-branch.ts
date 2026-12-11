@@ -3,11 +3,11 @@ import { existsSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 /**
- * Local-only git helpers for design branches.
- * Never push — drafts stay off remote until the Create MR flow (WD-11).
+ * Local git helpers for design branches.
  *
  * Commits are written onto `refs/heads/<branch>` via a temporary index so the
  * developer's current HEAD (e.g. a platform feature branch) is not switched.
+ * Push stays out of these helpers — Create MR owns the only push (WD-11).
  */
 
 export function findGitRoot(start: string): string | null {
@@ -33,20 +33,135 @@ export async function localBranchExists(
   return result.code === 0;
 }
 
+/** List local `design/*` branches (newest tip first). */
+export async function listLocalDesignBranches(
+  repoRoot: string,
+): Promise<string[]> {
+  const result = await runGit(repoRoot, [
+    'for-each-ref',
+    '--sort=-committerdate',
+    '--format=%(refname:short)',
+    'refs/heads/design/*',
+  ]);
+  if (result.code !== 0) {
+    return [];
+  }
+  return result.stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((name) => name.startsWith('design/'));
+}
+
 export async function ensureLocalBranch(
   repoRoot: string,
   branch: string,
+  /** Prefer origin/main (or MR base) so Create MR diffs stay design-only. */
+  startPoint = 'HEAD',
 ): Promise<{ created: boolean }> {
   if (await localBranchExists(repoRoot, branch)) {
     return { created: false };
   }
-  const result = await runGit(repoRoot, ['branch', branch, 'HEAD']);
+  const result = await runGit(repoRoot, ['branch', branch, startPoint]);
   if (result.code !== 0) {
     throw new Error(
       `Failed to create local branch ${branch}: ${result.stderr || result.stdout}`,
     );
   }
   return { created: true };
+}
+
+/** Best start-point for a new design branch (origin/<base>, <base>, else HEAD). */
+export async function resolveDesignBranchStartPoint(
+  repoRoot: string,
+  baseBranch: string,
+): Promise<string> {
+  for (const candidate of [`origin/${baseBranch}`, baseBranch]) {
+    const check = await runGit(repoRoot, [
+      'rev-parse',
+      '--verify',
+      candidate,
+    ]);
+    if (check.code === 0) return candidate;
+  }
+  return 'HEAD';
+}
+
+/** Push a local ref to origin without checking it out. */
+export async function pushBranchToOrigin(
+  repoRoot: string,
+  branch: string,
+): Promise<void> {
+  const result = await runGit(repoRoot, [
+    'push',
+    '-u',
+    'origin',
+    `refs/heads/${branch}:refs/heads/${branch}`,
+  ]);
+  if (result.code !== 0) {
+    throw new Error(
+      `git push failed for ${branch}: ${result.stderr || result.stdout}`,
+    );
+  }
+}
+
+export async function getOriginRemoteUrl(
+  repoRoot: string,
+): Promise<string | null> {
+  const result = await runGit(repoRoot, ['remote', 'get-url', 'origin']);
+  if (result.code !== 0) return null;
+  const url = result.stdout.trim();
+  return url || null;
+}
+
+/** Strip credentials from a remote URL before logging or parsing. */
+export function redactRemoteUrl(remoteUrl: string): string {
+  return remoteUrl.replace(
+    /^(https?:\/\/)([^/@]+)@/i,
+    '$1***@',
+  );
+}
+
+export function parseGithubOwnerRepo(
+  remoteUrl: string,
+): { owner: string; repo: string } | null {
+  const trimmed = remoteUrl.trim().replace(/\.git$/i, '');
+  const ssh = trimmed.match(/^git@github\.com:([^/]+)\/([^/]+)$/i);
+  if (ssh) return { owner: ssh[1], repo: ssh[2] };
+  // https://github.com/owner/repo
+  // https://x-access-token:TOKEN@github.com/owner/repo (cloud agents)
+  const https = trimmed.match(
+    /^https?:\/\/(?:[^/@]+@)?github\.com\/([^/]+)\/([^/]+)$/i,
+  );
+  if (https) return { owner: https[1], repo: https[2] };
+  return null;
+}
+
+export function runGit(
+  cwd: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((resolvePromise) => {
+    const child = spawn('git', args, {
+      cwd,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (c: Buffer) => {
+      stdout += c.toString('utf8');
+    });
+    child.stderr.on('data', (c: Buffer) => {
+      stderr += c.toString('utf8');
+    });
+    child.on('error', (err) => {
+      resolvePromise({ code: 1, stdout, stderr: err.message });
+    });
+    child.on('close', (code) => {
+      resolvePromise({ code: code ?? 1, stdout, stderr });
+    });
+  });
 }
 
 /**
@@ -121,32 +236,4 @@ export async function commitPathsOnBranch(opts: {
       // ignore missing temp index
     }
   }
-}
-
-function runGit(
-  cwd: string,
-  args: string[],
-  env: NodeJS.ProcessEnv = process.env,
-): Promise<{ code: number; stdout: string; stderr: string }> {
-  return new Promise((resolvePromise) => {
-    const child = spawn('git', args, {
-      cwd,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', (c: Buffer) => {
-      stdout += c.toString('utf8');
-    });
-    child.stderr.on('data', (c: Buffer) => {
-      stderr += c.toString('utf8');
-    });
-    child.on('error', (err) => {
-      resolvePromise({ code: 1, stdout, stderr: err.message });
-    });
-    child.on('close', (code) => {
-      resolvePromise({ code: code ?? 1, stdout, stderr });
-    });
-  });
 }

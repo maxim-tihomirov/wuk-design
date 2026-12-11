@@ -73,8 +73,38 @@ Open **http://127.0.0.1:4200**. The shell health-checks preview-host and creates
 1. With shell + preview-host running and the demo-app iframe live.
 2. (Optional) Select a target node as above.
 3. In chat, send e.g. `Change headline to Design Agent works`.
-4. Preview-host’s Design Agent (default **mock** adapter) edits `apps/demo-app` in the session worktree, creates a **local** `design/…` branch on first edit (no push), and records draft history in the sidebar.
+4. Preview-host’s Design Agent (default **mock** LLM adapter) edits `apps/demo-app` in the session worktree, creates a **local** `design/…` branch on first edit (no push), and records draft history in the sidebar.
 5. The iframe updates via HMR from the same `ng serve` process.
+
+### Demo Create MR (push then open PR)
+
+Locked rules: drafts stay off-remote until this step; push runs **only** immediately before opening the MR; the shell **Create MR** button is explicit (not auto on edit); there is no in-service approval.
+
+1. Complete a chat → edit so a local `design/…` branch exists (sidebar shows it as **local**).
+2. (Optional) Click another `design/…` branch in the sidebar to switch the active branch before MR.
+3. Click **Create MR** in the top bar.
+4. Preview-host pushes the active branch to `origin`, then opens a pull request against `main` (or `WUK_DESIGN_MR_BASE`).
+5. The chat shows the MR URL; when a real push succeeds the browser also opens it.
+
+**Auth for local demos (GitHub adapter, default):**
+
+```bash
+# recommended — identity must be able to push and open PRs
+gh auth login
+
+# or
+export GITHUB_TOKEN=ghp_…   # needs repo / pull-request write; GH_TOKEN also accepted
+```
+
+If the token can push but cannot create PRs (common for restricted integration tokens), Create MR still pushes the branch and returns a GitHub **compare** URL so you can finish the MR in the browser.
+
+Offline dry-run (no push, fake URL):
+
+```bash
+WUK_DESIGN_REMOTE_ADAPTER=mock npm run dev:preview-host
+```
+
+Forge backend is swappable via `WUK_DESIGN_REMOTE_ADAPTER` (`github` | `mock`) so another host can be added later without changing the shell button flow.
 
 API equivalent:
 
@@ -91,6 +121,16 @@ curl -s -X POST "http://127.0.0.1:8787/sessions/$SESSION/agent/edit" \
 
 # draft history / branch state
 curl -s "http://127.0.0.1:8787/sessions/$SESSION/agent" | jq .
+
+# optional: switch active design branch before MR
+curl -s -X POST "http://127.0.0.1:8787/sessions/$SESSION/agent/branch" \
+  -H 'content-type: application/json' \
+  -d '{"branch":"design/your-branch"}' | jq .
+
+# push + create MR (explicit)
+curl -s -X POST "http://127.0.0.1:8787/sessions/$SESSION/agent/create-mr" \
+  -H 'content-type: application/json' \
+  -d '{}' | jq .
 ```
 
 LLM adapter: set `WUK_DESIGN_LLM_ADAPTER=mock` (default). Real LLM adapters can be plugged in via the same interface when credentials exist — the orchestration stays one Design Agent.
@@ -110,10 +150,10 @@ npm run build
 
 ## Out of scope in this milestone
 
-- Push / Create MR implementation (WD-11)
 - Readonly DOM comments UI (WD-9)
 - Remote git clone + worktree for external pilot repos
 - Auth / backend mocks (open questions in the MVP spec)
+- Real LLM (keep mock adapter)
 
 ## License
 

@@ -4,6 +4,9 @@ import type {
   AgentEditRequest,
   AgentEditResult,
   AgentStateSnapshot,
+  CreateMrRequest,
+  CreateMrResult,
+  SwitchBranchResult,
 } from './agent/types';
 import {
   applyPortToCommand,
@@ -54,13 +57,65 @@ export class SessionManager {
 
   getAgentState(sessionId: string): AgentStateSnapshot | null {
     if (!this.sessions.has(sessionId)) return null;
-    return this.designAgent.getState(sessionId);
+    return this.designAgent.getStateSync(sessionId);
+  }
+
+  async getAgentStateAsync(
+    sessionId: string,
+  ): Promise<AgentStateSnapshot | null> {
+    const internal = this.sessions.get(sessionId);
+    if (!internal) return null;
+    return this.designAgent.getState(
+      sessionId,
+      internal.record.worktreePath,
+    );
   }
 
   async runAgentEdit(
     sessionId: string,
     request: AgentEditRequest,
   ): Promise<AgentEditResult> {
+    const internal = this.requireRunning(sessionId);
+    const result = await this.designAgent.edit({
+      sessionId,
+      worktreePath: internal.record.worktreePath!,
+      sourceRoots: internal.record.agent?.sourceRoots,
+      styleRoots: internal.record.agent?.styleRoots,
+      request,
+    });
+    internal.record.branch = result.branch;
+    return result;
+  }
+
+  async switchAgentBranch(
+    sessionId: string,
+    branch: string,
+  ): Promise<SwitchBranchResult> {
+    const internal = this.requireRunning(sessionId);
+    const result = await this.designAgent.switchBranch({
+      sessionId,
+      worktreePath: internal.record.worktreePath!,
+      branch,
+    });
+    internal.record.branch = result.branch;
+    return result;
+  }
+
+  async createMergeRequest(
+    sessionId: string,
+    request: CreateMrRequest = {},
+  ): Promise<CreateMrResult> {
+    const internal = this.requireRunning(sessionId);
+    const result = await this.designAgent.createMr({
+      sessionId,
+      worktreePath: internal.record.worktreePath!,
+      request,
+    });
+    internal.record.branch = result.branch;
+    return result;
+  }
+
+  private requireRunning(sessionId: string): InternalSession {
     const internal = this.sessions.get(sessionId);
     if (!internal) {
       throw new Error('session not found');
@@ -68,15 +123,7 @@ export class SessionManager {
     if (internal.record.status !== 'running' || !internal.record.worktreePath) {
       throw new Error('session is not running with a worktree');
     }
-    const result = await this.designAgent.edit({
-      sessionId,
-      worktreePath: internal.record.worktreePath,
-      sourceRoots: internal.record.agent?.sourceRoots,
-      styleRoots: internal.record.agent?.styleRoots,
-      request,
-    });
-    internal.record.branch = result.branch;
-    return result;
+    return internal;
   }
 
   async create(req: CreateSessionRequest): Promise<PreviewSession> {

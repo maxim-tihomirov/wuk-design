@@ -141,7 +141,7 @@
 
 .branch-item,
 .history-item {
-  padding: 0.55rem 0.65rem;
+  padding: 0;
   border-radius: 8px;
   border: 1px solid transparent;
   color: var(--text-muted);
@@ -154,12 +154,54 @@
   color: var(--text);
 }
 
+.branch-item__btn {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding: 0.55rem 0.65rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.branch-item__btn:hover:not(:disabled) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--bg-elevated) 70%, transparent);
+}
+
+.branch-item__btn:disabled {
+  cursor: default;
+}
+
+.branch-item__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .branch-item__meta {
-  margin-left: 0.4rem;
+  flex-shrink: 0;
   font-size: 0.7rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
+}
+
+.mr-link {
+  color: var(--accent);
+  word-break: break-all;
+}
+
+.history-item {
+  padding: 0.55rem 0.65rem;
 }
 
 .history-item {
