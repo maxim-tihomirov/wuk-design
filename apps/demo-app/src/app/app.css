@@ -41,3 +41,33 @@
   line-height: 1.55;
   color: #445049;
 }
+
+.demo__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1.75rem;
+}
+
+.demo__btn {
+  appearance: none;
+  border: 1px solid #b7c4bc;
+  background: #fff;
+  color: #1a1f1c;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 0.55rem 1rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.demo__btn--primary {
+  background: #2f9e6a;
+  border-color: #247a52;
+  color: #04140c;
+}
+
+.demo__btn:hover {
+  border-color: #2f9e6a;
+}

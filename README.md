@@ -61,6 +61,14 @@ Open **http://127.0.0.1:4200**. The shell health-checks preview-host and creates
 2. Edit `apps/demo-app/src/app/app.ts` — change the `headline` string — and save.
 3. The iframe updates via Angular HMR without a full redeploy. Preview-host keeps the serve process; no Design Agent is involved yet.
 
+### Demo DOM select → chat
+
+1. With shell + preview-host running and the demo-app iframe live.
+2. Click **Select** in the top bar (label becomes **Select · on**).
+3. Hover elements in the preview — they outline; click one (e.g. the headline or a button).
+4. The chat panel shows a **Target** chip with the CSS path. Type a message and **Send** — the outbound stub includes `{ text, selected }` (logged as a system line; Design Agent not wired yet).
+5. Click **Select · on** again to leave select mode, or × on the chip to clear the target.
+
 Optional API check:
 
 ```bash
