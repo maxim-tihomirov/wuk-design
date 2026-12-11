@@ -53,7 +53,7 @@ npm run dev:shell
 # → http://127.0.0.1:4200
 ```
 
-Open **http://127.0.0.1:4200**. The shell health-checks preview-host and creates a session for `local://demo-app`. Preview-host reads `apps/demo-app/design.config.json`, allocates a port (default **4300**), runs `npx nx serve demo-app`, and returns the live `previewUrl`. The shell embeds that URL in the iframe.
+Open **http://127.0.0.1:4200**. The shell health-checks preview-host and creates a session for `local://demo-app`. Preview-host reads `apps/demo-app/design.config.json`, allocates a port (default **4300**), runs `npx nx serve demo-app`, and returns the live `previewUrl`. The shell embeds that URL in the iframe and shows connection status in the preview chrome (**Live** / **Connecting** / **Disconnected** / **Session error**). If preview-host is down or the session fails, the embed stage shows a recovery panel with **Connect preview** / **Reconnect** / **Retry session**.
 
 ### Demo HMR (manual file edit)
 
@@ -80,7 +80,7 @@ Open **http://127.0.0.1:4200**. The shell health-checks preview-host and creates
 
 The branches/history UI is an **overlay** over the live preview (not a permanent dashboard column).
 
-1. With shell + preview-host running, click **Branches** in the top bar (opens automatically after Attach preview).
+1. With shell + preview-host running and status **Live**, click **Branches** in the top bar (overlay over the preview — not a permanent column).
 2. Send a chat edit so a `design/…` branch appears with a draft history entry (expand a row for files / SHA / message).
 3. Click **New branch** to create another local `design/…` from `main`, then send a different chat edit on it.
 4. Click the earlier branch in the list — preview-host restores that tip into the worktree (HMR updates) and the History panel filters to that branch’s drafts.
