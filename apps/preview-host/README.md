@@ -56,7 +56,7 @@ POST /sessions/:id/comments
 
 Readonly comments are persisted under `<workspace>/.wuk-design/comments/<sessionId>.json` (gitignored), keyed by session + design branch. No threaded review / approve — shell + design-sdk only place/view markers.
 
-LLM backend is swappable (`WUK_DESIGN_LLM_ADAPTER`, default `mock`). The mock adapter applies deterministic edits to the demo-app fixture so local demos work without secrets.
+LLM backend is swappable (`WUK_DESIGN_LLM_ADAPTER`, default `mock`). The mock adapter applies deterministic edits to the demo-app fixture so local demos work without secrets. Set `WUK_DESIGN_LLM_ADAPTER=zai` with `ZAI_API_KEY` (or `WUK_DESIGN_ZAI_API_KEY`) for real LLM edits via z.ai’s OpenAI-compatible API; missing key falls back to mock.
 
 Remote/forge backend is also swappable (`WUK_DESIGN_REMOTE_ADAPTER`, default `github`). Create MR pushes the active `design/…` branch and opens a pull request against `main` (or `WUK_DESIGN_MR_BASE`).
 
@@ -98,7 +98,7 @@ Repeated `POST /sessions` for the **same app path** reuses the running session (
 | Session records + CORS | Done |
 | Local path + `design.config` | Done |
 | Spawn / supervise `nx serve` / `ng serve` | Done (in-repo `demo-app`) |
-| Design Agent edit loop (mock adapter + history) | Done (local branch until Create MR) |
+| Design Agent edit loop (mock + z.ai adapters + history) | Done (local branch until Create MR; z.ai needs API key) |
 | Branch list / switch / new-branch + worktree materialize | Done (shell overlay) |
 | Readonly DOM comments (session/branch JSON store) | Done |
 | Remote clone / git worktree | TODO |
@@ -129,10 +129,26 @@ Then open the returned `previewUrl` (typically `http://127.0.0.1:4300`) or use t
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `8787` | HTTP listen port |
-| `WUK_DESIGN_LLM_ADAPTER` | `mock` | Design Agent LLM adapter id (`mock` for local/dev) |
+| `WUK_DESIGN_LLM_ADAPTER` | `mock` | Design Agent LLM adapter (`mock`, `zai`, or `openai-compatible`) |
+| `ZAI_API_KEY` / `WUK_DESIGN_ZAI_API_KEY` | — | z.ai Bearer API key (required when adapter=`zai`; never commit) |
+| `WUK_DESIGN_ZAI_BASE_URL` / `ZAI_BASE_URL` | `https://api.z.ai/api/paas/v4/` | OpenAI-compatible z.ai base URL |
+| `WUK_DESIGN_ZAI_MODEL` / `ZAI_MODEL` | `glm-5.4` | z.ai chat model |
 | `WUK_DESIGN_REMOTE_ADAPTER` | `github` | Forge adapter for Create MR (`github` or `mock`) |
 | `WUK_DESIGN_MR_BASE` | `main` | Base branch for opened MRs |
 | `GITHUB_TOKEN` / `GH_TOKEN` | — | Optional; used when `gh` auth is unavailable |
+
+### Real LLM via z.ai (optional)
+
+```bash
+export ZAI_API_KEY=…                 # from z.ai console — do not paste into git/chat
+export WUK_DESIGN_LLM_ADAPTER=zai
+# optional overrides:
+# export WUK_DESIGN_ZAI_MODEL=glm-5.4
+# export WUK_DESIGN_ZAI_BASE_URL=https://api.z.ai/api/paas/v4/
+npm run dev:preview-host
+```
+
+Without a key, `zai` falls back to the mock adapter so CI and offline demos still run.
 
 ### GitHub auth for local Create MR demos
 
