@@ -25,7 +25,7 @@
       <button
         type="button"
         class="btn btn--primary"
-        title="Push drafts + open MR — not implemented yet"
+        title="Push drafts + open MR — not implemented yet (WD-11)"
         [disabled]="!mrEnabled()"
         (click)="createMr()"
       >
@@ -36,17 +36,34 @@
 
   <aside class="sidebar" aria-label="Design branches">
     <h2 class="panel__title">Branches</h2>
-    <ul class="branch-list">
-      @for (b of branches; track b.name) {
-        <li class="branch-item" [class.is-active]="b.active">{{ b.name }}</li>
-      }
-    </ul>
+    @if (branches().length === 0) {
+      <p class="chat__hint draft-hint">
+        No design branch yet — created on the first chat edit.
+      </p>
+    } @else {
+      <ul class="branch-list">
+        @for (b of branches(); track b.name) {
+          <li class="branch-item" [class.is-active]="b.active">
+            {{ b.name }}
+            @if (b.draft) {
+              <span class="branch-item__meta">local</span>
+            }
+          </li>
+        }
+      </ul>
+    }
     <h2 class="panel__title history-title">History</h2>
-    <ul class="history-list">
-      @for (h of history; track h) {
-        <li class="history-item">{{ h }}</li>
-      }
-    </ul>
+    @if (history().length === 0) {
+      <p class="chat__hint draft-hint">Draft history for the active branch appears here.</p>
+    } @else {
+      <ul class="history-list">
+        @for (h of history(); track h.id) {
+          <li class="history-item" [title]="h.message">
+            {{ historyLabel(h) }}
+          </li>
+        }
+      </ul>
+    }
     <p class="chat__hint draft-hint">
       Drafts stay off-remote until Create MR. Branch is created on first edit.
     </p>
@@ -58,6 +75,9 @@
       <span class="preview-stage__url">{{
         previewUrl() ?? 'No session attached'
       }}</span>
+      @if (activeBranch(); as branch) {
+        <span class="preview-stage__badge">{{ branch }}</span>
+      }
       @if (selectMode()) {
         <span class="preview-stage__badge">select mode</span>
       }
@@ -116,15 +136,21 @@
         [value]="chatDraft"
         (input)="onChatInput($event)"
         name="chat"
-        placeholder="e.g. Increase the hero headline size…"
+        placeholder="e.g. Change headline to Design Agent works"
         aria-label="Chat message"
+        [disabled]="sending()"
       ></textarea>
-      <button type="submit" class="btn btn--primary" title="Stub outbound payload">
-        Send
+      <button
+        type="submit"
+        class="btn btn--primary"
+        title="Send to Design Agent"
+        [disabled]="sending()"
+      >
+        {{ sending() ? 'Editing…' : 'Send' }}
       </button>
       <p class="chat__hint">
-        Send builds an outbound stub (text + optional DOM selection). Design
-        Agent routing comes later.
+        One Design Agent edits the worktree. Preview updates via HMR. No push
+        until Create MR.
       </p>
     </form>
   </aside>

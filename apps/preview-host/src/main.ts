@@ -18,6 +18,10 @@ server.listen(port, () => {
     `[preview-host] POST /sessions  { "repo": "local://demo-app" }`,
   );
   console.log(`[preview-host] DELETE /sessions/:id`);
+  console.log(
+    `[preview-host] POST /sessions/:id/agent/edit  { "message", "selected?" }`,
+  );
+  console.log(`[preview-host] GET  /sessions/:id/agent`);
 });
 
 async function shutdown(signal: string) {
