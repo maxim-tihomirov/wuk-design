@@ -9,6 +9,11 @@ import type {
   SwitchBranchResult,
 } from './agent/types';
 import {
+  CommentsStore,
+  type AddCommentInput,
+  type StoredComment,
+} from './comments-store';
+import {
   applyPortToCommand,
   loadDesignConfig,
 } from './design-config';
@@ -42,9 +47,12 @@ export class SessionManager {
   private readonly workspaceRoot: string;
   /** One Design Agent for all sessions (MVP: single agent, not a second peer). */
   readonly designAgent = new DesignAgent();
+  /** Readonly DOM comments keyed by session + design branch (local JSON). */
+  readonly commentsStore: CommentsStore;
 
   constructor(workspaceRoot = findWorkspaceRoot()) {
     this.workspaceRoot = workspaceRoot;
+    this.commentsStore = new CommentsStore(workspaceRoot);
   }
 
   list(): PreviewSession[] {
@@ -76,6 +84,7 @@ export class SessionManager {
     request: AgentEditRequest,
   ): Promise<AgentEditResult> {
     const internal = this.requireRunning(sessionId);
+    const previousBranch = internal.record.branch ?? null;
     const result = await this.designAgent.edit({
       sessionId,
       worktreePath: internal.record.worktreePath!,
@@ -84,7 +93,36 @@ export class SessionManager {
       request,
     });
     internal.record.branch = result.branch;
+    if (result.branchCreated && result.branch && previousBranch === null) {
+      await this.commentsStore.migrateSessionCommentsToBranch(
+        sessionId,
+        result.branch,
+      );
+    }
     return result;
+  }
+
+  async listComments(sessionId: string): Promise<StoredComment[]> {
+    const internal = this.sessions.get(sessionId);
+    if (!internal) {
+      throw new Error('session not found');
+    }
+    const branch = internal.record.branch ?? null;
+    return this.commentsStore.list(sessionId, branch);
+  }
+
+  async addComment(
+    sessionId: string,
+    input: Omit<AddCommentInput, 'branch'>,
+  ): Promise<StoredComment> {
+    const internal = this.sessions.get(sessionId);
+    if (!internal) {
+      throw new Error('session not found');
+    }
+    return this.commentsStore.add(sessionId, {
+      ...input,
+      branch: internal.record.branch ?? null,
+    });
   }
 
   async switchAgentBranch(

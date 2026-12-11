@@ -19,7 +19,7 @@ export function enableDesignHost(options: DesignHostOptions = {}) {
   }
 
   const shellOrigin = options.shellOrigin ?? '*';
-  const comments = createCommentHooks(options.initialComments);
+  const comments = createCommentHooks(options.initialComments, document);
   const overlay = createSelectOverlay(document);
   let selectMode = false;
   let disposed = false;
@@ -113,6 +113,7 @@ export function enableDesignHost(options: DesignHostOptions = {}) {
         'pointerleave',
         onPointerLeave,
       );
+      comments.dispose();
       overlay.dispose();
     },
   };

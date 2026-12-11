@@ -76,6 +76,28 @@ Open **http://127.0.0.1:4200**. The shell health-checks preview-host and creates
 4. Preview-host’s Design Agent (default **mock** LLM adapter) edits `apps/demo-app` in the session worktree, creates a **local** `design/…` branch on first edit (no push), and records draft history in the sidebar.
 5. The iframe updates via HMR from the same `ng serve` process.
 
+### Demo readonly DOM comments
+
+Notes are path-anchored, shown as markers in the preview, and listed in the sidebar. There is **no** in-service approve / threaded review — design sign-off stays in the MR.
+
+1. With shell + preview-host running and the demo-app iframe live.
+2. Click **Select**, then click a node in the preview (e.g. the headline).
+3. In the left sidebar **Comments** panel, type a short note and click **Add comment**.
+4. A numbered marker appears on that node in the preview (hover to read). The sidebar lists comments for the active design session/branch.
+5. Comments persist locally under `.wuk-design/comments/` (gitignored) for the session + branch. Switching design branches reloads that branch’s comments into the iframe.
+
+API:
+
+```bash
+# list comments for the active branch
+curl -s "http://127.0.0.1:8787/sessions/$SESSION/comments" | jq .
+
+# add a readonly comment anchored to a CSS path
+curl -s -X POST "http://127.0.0.1:8787/sessions/$SESSION/comments" \
+  -H 'content-type: application/json' \
+  -d '{"body":"Tighten headline spacing","path":{"cssPath":"#hero-headline","tagName":"h1"}}' | jq .
+```
+
 ### Demo Create MR (push then open PR)
 
 Locked rules: drafts stay off-remote until this step; push runs **only** immediately before opening the MR; the shell **Create MR** button is explicit (not auto on edit); there is no in-service approval.
@@ -150,10 +172,10 @@ npm run build
 
 ## Out of scope in this milestone
 
-- Readonly DOM comments UI (WD-9)
 - Remote git clone + worktree for external pilot repos
 - Auth / backend mocks (open questions in the MVP spec)
 - Real LLM (keep mock adapter)
+- In-service threaded comment / approve workflow (comments stay readonly)
 
 ## License
 

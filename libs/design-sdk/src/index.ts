@@ -10,6 +10,8 @@ export { provideDesignHost } from './lib/provide-design-host';
 export { buildCssPath, elementToDomPath } from './lib/dom-path';
 export { createCommentHooks } from './lib/comments';
 export type { CommentHooks } from './lib/comments';
+export { createCommentOverlay } from './lib/comment-overlay';
+export type { CommentOverlay } from './lib/comment-overlay';
 export { createSelectOverlay } from './lib/select-overlay';
 export type { SelectOverlay } from './lib/select-overlay';
 export type {

@@ -49,3 +49,6 @@ Thumbs.db
 # preview-host local worktrees (remote clone path; reserved)
 .worktrees
 
+# preview-host local MVP data (readonly DOM comments, etc.)
+.wuk-design
+
