@@ -16,7 +16,7 @@ Per MVP spec §8 / §5:
 1. Resolve a target app path (local today; clone/worktree later).
 2. Read **`design.config`** for the serve command / port / cwd.
 3. Start and keep **`ng serve` / `nx serve`** (HMR) for that app.
-4. Host the **single Design Agent**: chat → file edits in the worktree; create a **local** design branch on first edit; keep draft history. **Never push** here (Create MR is WD-11).
+4. Host the **single Design Agent**: chat → file edits in the worktree; create a **local** design branch on first edit; keep draft history. Push happens **only** on explicit Create MR (swappable remote adapter).
 5. The agent does **not** host the preview process — HMR comes from the supervised serve.
 6. The shell embeds the returned `previewUrl` in an iframe.
 
@@ -31,9 +31,19 @@ POST /sessions/:id/agent/edit
 
 GET /sessions/:id/agent
   → { session, agent: { branch, history, branches } }
+
+POST /sessions/:id/agent/branch
+  { "branch": "design/…" }
+  → { branch, reply, agent, session }
+
+POST /sessions/:id/agent/create-mr
+  { "title"?, "body"?, "base"? }
+  → { branch, base, mrUrl, pushed, adapterId, reply, agent, session }
 ```
 
 LLM backend is swappable (`WUK_DESIGN_LLM_ADAPTER`, default `mock`). The mock adapter applies deterministic edits to the demo-app fixture so local demos work without secrets.
+
+Remote/forge backend is also swappable (`WUK_DESIGN_REMOTE_ADAPTER`, default `github`). Create MR pushes the active `design/…` branch and opens a pull request against `main` (or `WUK_DESIGN_MR_BASE`).
 
 ## Flow (implemented for local paths)
 
@@ -73,9 +83,9 @@ Repeated `POST /sessions` for the **same app path** reuses the running session (
 | Session records + CORS | Done |
 | Local path + `design.config` | Done |
 | Spawn / supervise `nx serve` / `ng serve` | Done (in-repo `demo-app`) |
-| Design Agent edit loop (mock adapter + history) | Done (local branch, no push) |
+| Design Agent edit loop (mock adapter + history) | Done (local branch until Create MR) |
 | Remote clone / git worktree | TODO |
-| Push + Create MR | TODO (WD-11) |
+| Push + Create MR (GitHub adapter + mock) | Done (explicit button only) |
 | Graceful shutdown of children | Done |
 
 ## Run locally
@@ -103,3 +113,14 @@ Then open the returned `previewUrl` (typically `http://127.0.0.1:4300`) or use t
 |---|---|---|
 | `PORT` | `8787` | HTTP listen port |
 | `WUK_DESIGN_LLM_ADAPTER` | `mock` | Design Agent LLM adapter id (`mock` for local/dev) |
+| `WUK_DESIGN_REMOTE_ADAPTER` | `github` | Forge adapter for Create MR (`github` or `mock`) |
+| `WUK_DESIGN_MR_BASE` | `main` | Base branch for opened MRs |
+| `GITHUB_TOKEN` / `GH_TOKEN` | — | Optional; used when `gh` auth is unavailable |
+
+### GitHub auth for local Create MR demos
+
+1. `gh auth login` (recommended; identity must push + open PRs), **or**
+2. export `GITHUB_TOKEN` / `GH_TOKEN` with pull-request write (classic `repo` scope), **or**
+3. `WUK_DESIGN_REMOTE_ADAPTER=mock` for an offline dry-run (no push).
+
+If push succeeds but PR create is denied (HTTP 403 / integration token), the adapter returns a compare URL for the pushed branch instead of failing the whole Create MR action.

@@ -23,10 +23,18 @@ export interface DraftChange {
   adapterId: string;
 }
 
+export interface DesignBranchInfo {
+  name: string;
+  active: boolean;
+  draft: boolean;
+  pushed?: boolean;
+  mrUrl?: string;
+}
+
 export interface AgentState {
   branch: string | null;
   history: DraftChange[];
-  branches: Array<{ name: string; active: boolean; draft: boolean }>;
+  branches: DesignBranchInfo[];
 }
 
 export interface AgentEditResponse {
@@ -37,6 +45,28 @@ export interface AgentEditResponse {
   reply: string;
   session?: PreviewSession;
   agent?: AgentState;
+  error?: string;
+}
+
+export interface CreateMrResponse {
+  branch: string;
+  base: string;
+  mrUrl: string;
+  mrId?: string;
+  pushed: boolean;
+  adapterId: string;
+  note?: string;
+  reply: string;
+  agent?: AgentState;
+  session?: PreviewSession;
+  error?: string;
+}
+
+export interface SwitchBranchResponse {
+  branch: string;
+  reply: string;
+  agent?: AgentState;
+  session?: PreviewSession;
   error?: string;
 }
 
@@ -127,5 +157,81 @@ export async function runAgentEdit(
       reply: `Agent unreachable: ${messageText}`,
       error: messageText,
     } as AgentEditResponse;
+  }
+}
+
+/** Push active design branch (first remote write) then open MR against base. */
+export async function createMergeRequest(
+  sessionId: string,
+  opts: { title?: string; body?: string; base?: string } = {},
+): Promise<CreateMrResponse> {
+  try {
+    const res = await fetch(
+      `${PREVIEW_HOST}/sessions/${sessionId}/agent/create-mr`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts),
+      },
+    );
+    const data = (await res.json()) as CreateMrResponse & { error?: string };
+    if (!res.ok) {
+      return {
+        branch: data.branch ?? '',
+        base: data.base ?? '',
+        mrUrl: data.mrUrl ?? '',
+        pushed: false,
+        adapterId: data.adapterId ?? '',
+        reply: data.error ?? `Create MR failed (${res.status})`,
+        error: data.error ?? `HTTP ${res.status}`,
+        agent: data.agent,
+      };
+    }
+    return data;
+  } catch (err) {
+    const messageText = err instanceof Error ? err.message : String(err);
+    return {
+      branch: '',
+      base: '',
+      mrUrl: '',
+      pushed: false,
+      adapterId: '',
+      reply: `Create MR unreachable: ${messageText}`,
+      error: messageText,
+    };
+  }
+}
+
+/** Select which local design/* branch Create MR will push. */
+export async function switchDesignBranch(
+  sessionId: string,
+  branch: string,
+): Promise<SwitchBranchResponse> {
+  try {
+    const res = await fetch(
+      `${PREVIEW_HOST}/sessions/${sessionId}/agent/branch`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ branch }),
+      },
+    );
+    const data = (await res.json()) as SwitchBranchResponse & { error?: string };
+    if (!res.ok) {
+      return {
+        branch: data.branch ?? '',
+        reply: data.error ?? `Branch switch failed (${res.status})`,
+        error: data.error ?? `HTTP ${res.status}`,
+        agent: data.agent,
+      };
+    }
+    return data;
+  } catch (err) {
+    const messageText = err instanceof Error ? err.message : String(err);
+    return {
+      branch: '',
+      reply: `Branch switch unreachable: ${messageText}`,
+      error: messageText,
+    };
   }
 }

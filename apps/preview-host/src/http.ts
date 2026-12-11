@@ -3,7 +3,11 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from 'node:http';
-import type { AgentEditRequest } from './agent/types';
+import type {
+  AgentEditRequest,
+  CreateMrRequest,
+  SwitchBranchRequest,
+} from './agent/types';
 import { SessionManager } from './session-manager';
 import type { CreateSessionRequest } from './types';
 
@@ -86,7 +90,48 @@ export function createPreviewHostServer(manager = new SessionManager()) {
         }
         const result = await manager.runAgentEdit(id, body);
         const session = manager.get(id);
-        sendJson(res, 200, { ...result, session, agent: manager.getAgentState(id) });
+        const agent = await manager.getAgentStateAsync(id);
+        sendJson(res, 200, { ...result, session, agent });
+        return;
+      }
+
+      const agentCreateMrMatch = pathname.match(
+        /^\/sessions\/([^/]+)\/agent\/create-mr$/,
+      );
+      if (agentCreateMrMatch && req.method === 'POST') {
+        const id = agentCreateMrMatch[1];
+        if (!manager.get(id)) {
+          sendJson(res, 404, { error: 'session not found' });
+          return;
+        }
+        const body = await readJson<CreateMrRequest>(req);
+        const result = await manager.createMergeRequest(id, body);
+        sendJson(res, 200, {
+          ...result,
+          session: manager.get(id),
+        });
+        return;
+      }
+
+      const agentBranchMatch = pathname.match(
+        /^\/sessions\/([^/]+)\/agent\/branch$/,
+      );
+      if (agentBranchMatch && req.method === 'POST') {
+        const id = agentBranchMatch[1];
+        if (!manager.get(id)) {
+          sendJson(res, 404, { error: 'session not found' });
+          return;
+        }
+        const body = await readJson<SwitchBranchRequest>(req);
+        if (!body.branch?.trim()) {
+          sendJson(res, 400, { error: 'branch is required' });
+          return;
+        }
+        const result = await manager.switchAgentBranch(id, body.branch);
+        sendJson(res, 200, {
+          ...result,
+          session: manager.get(id),
+        });
         return;
       }
 
@@ -95,7 +140,7 @@ export function createPreviewHostServer(manager = new SessionManager()) {
       );
       if (agentStateMatch && req.method === 'GET') {
         const id = agentStateMatch[1];
-        const agent = manager.getAgentState(id);
+        const agent = await manager.getAgentStateAsync(id);
         if (!agent) {
           sendJson(res, 404, { error: 'session not found' });
           return;
@@ -118,7 +163,7 @@ export function createPreviewHostServer(manager = new SessionManager()) {
           }
           sendJson(res, 200, {
             session,
-            agent: manager.getAgentState(id),
+            agent: await manager.getAgentStateAsync(id),
           });
           return;
         }

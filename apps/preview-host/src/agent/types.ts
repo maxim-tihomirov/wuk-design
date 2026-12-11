@@ -64,8 +64,47 @@ export interface AgentEditResult {
   reply: string;
 }
 
+export interface DesignBranchInfo {
+  name: string;
+  active: boolean;
+  /** Still local-only (not pushed via Create MR in this session). */
+  draft: boolean;
+  /** Set after a successful Create MR push in this process. */
+  pushed?: boolean;
+  mrUrl?: string;
+}
+
 export interface AgentStateSnapshot {
   branch: string | null;
   history: DraftChange[];
-  branches: Array<{ name: string; active: boolean; draft: boolean }>;
+  branches: DesignBranchInfo[];
+}
+
+export interface CreateMrRequest {
+  title?: string;
+  body?: string;
+  /** Override base branch (default: WUK_DESIGN_MR_BASE or main). */
+  base?: string;
+}
+
+export interface CreateMrResult {
+  branch: string;
+  base: string;
+  mrUrl: string;
+  mrId?: string;
+  pushed: boolean;
+  adapterId: string;
+  note?: string;
+  reply: string;
+  agent: AgentStateSnapshot;
+}
+
+export interface SwitchBranchRequest {
+  branch: string;
+}
+
+export interface SwitchBranchResult {
+  branch: string;
+  agent: AgentStateSnapshot;
+  reply: string;
 }

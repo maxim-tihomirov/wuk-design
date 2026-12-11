@@ -12,12 +12,15 @@ import {
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import type { SelectPayload } from '@wuk-design/design-sdk';
 import {
+  createMergeRequest,
   createPreviewSession,
   DEFAULT_PREVIEW_REPO,
   fetchAgentState,
   fetchHealth,
   PREVIEW_HOST,
   runAgentEdit,
+  switchDesignBranch,
+  type DesignBranchInfo,
   type DraftChange,
 } from './preview-host.api';
 
@@ -26,18 +29,12 @@ interface ChatBubble {
   system: boolean;
 }
 
-interface BranchRow {
-  name: string;
-  active: boolean;
-  draft?: boolean;
-}
-
 /**
  * WUK Design shell.
  * - Embeds live preview iframe (preview-host → ng serve / HMR)
- * - Sidebar: design branch + draft history from Design Agent state
+ * - Sidebar: design branches + switch + draft history
  * - Chat → single Design Agent (edits worktree; branch on first edit; no push)
- * - Create MR button placeholder (WD-11)
+ * - Create MR: push active design branch then open MR (explicit button only)
  */
 @Component({
   selector: 'wuk-root',
@@ -54,10 +51,11 @@ export class App implements OnInit {
   private readonly messagesEl =
     viewChild<ElementRef<HTMLElement>>('messagesEl');
 
-  protected readonly branches = signal<BranchRow[]>([]);
+  protected readonly branches = signal<DesignBranchInfo[]>([]);
   protected readonly history = signal<DraftChange[]>([]);
   protected readonly sessionId = signal<string | null>(null);
   protected readonly activeBranch = signal<string | null>(null);
+  protected readonly lastMrUrl = signal<string | null>(null);
 
   protected readonly previewUrl = signal<string | null>(null);
   protected readonly safePreviewUrl = signal<SafeResourceUrl | null>(null);
@@ -65,9 +63,11 @@ export class App implements OnInit {
   protected readonly selectMode = signal(false);
   protected readonly selected = signal<SelectPayload | null>(null);
   protected readonly sending = signal(false);
+  protected readonly creatingMr = signal(false);
+  protected readonly switchingBranch = signal(false);
   protected readonly messages = signal<ChatBubble[]>([
     {
-      text: 'Describe a UI change and Send. Optional: turn on Select, click a node, then chat — the Design Agent uses that DOM path. First edit creates a local design branch (not pushed).',
+      text: 'Describe a UI change and Send. Optional: turn on Select, click a node, then chat — the Design Agent uses that DOM path. First edit creates a local design branch (not pushed). Use Create MR when ready to push + open the merge request.',
       system: true,
     },
   ]);
@@ -141,8 +141,8 @@ export class App implements OnInit {
     fallbackBranch?: string,
   ): Promise<void> {
     const agent = await fetchAgentState(sessionId);
-    if (agent?.branch) {
-      this.applyAgentState(agent.branch, agent.history ?? []);
+    if (agent) {
+      this.applyAgentSnapshot(agent, fallbackBranch);
       return;
     }
     if (fallbackBranch) {
@@ -172,10 +172,69 @@ export class App implements OnInit {
     this.selected.set(null);
   }
 
-  protected createMr(): void {
+  protected async selectBranch(branch: DesignBranchInfo): Promise<void> {
+    if (branch.active || this.switchingBranch()) return;
+    const sessionId = this.sessionId();
+    if (!sessionId) {
+      this.appendSystem('No preview session — attach preview first.');
+      return;
+    }
+
+    this.switchingBranch.set(true);
+    try {
+      const result = await switchDesignBranch(sessionId, branch.name);
+      if (result.error) {
+        this.appendSystem(result.reply || result.error);
+        return;
+      }
+      if (result.agent) {
+        this.applyAgentSnapshot(result.agent);
+      } else {
+        this.activeBranch.set(result.branch);
+      }
+      this.appendSystem(result.reply);
+    } finally {
+      this.switchingBranch.set(false);
+    }
+  }
+
+  protected async createMr(): Promise<void> {
+    const sessionId = this.sessionId();
+    if (!sessionId) {
+      this.appendSystem('No preview session — attach preview first.');
+      return;
+    }
+    if (!this.activeBranch()) {
+      this.appendSystem(
+        'No design branch yet — send a chat edit first, then Create MR.',
+      );
+      return;
+    }
+    if (this.creatingMr()) return;
+
+    this.creatingMr.set(true);
     this.appendSystem(
-      'Create MR is a placeholder (WD-11) — push happens only immediately before MR. Drafts stay local.',
+      `Create MR: pushing \`${this.activeBranch()}\` then opening merge request…`,
     );
+    try {
+      const result = await createMergeRequest(sessionId);
+      if (result.error) {
+        this.appendSystem(result.reply || result.error);
+        return;
+      }
+      if (result.agent) {
+        this.applyAgentSnapshot(result.agent);
+      }
+      if (result.mrUrl) {
+        this.lastMrUrl.set(result.mrUrl);
+      }
+      this.appendSystem(result.reply);
+      if (result.mrUrl && result.pushed) {
+        window.open(result.mrUrl, '_blank', 'noopener,noreferrer');
+      }
+    } finally {
+      this.creatingMr.set(false);
+    }
   }
 
   protected async sendChat(event: Event): Promise<void> {
@@ -203,7 +262,16 @@ export class App implements OnInit {
         return;
       }
 
-      this.applyAgentState(result.branch, result.history);
+      if (result.agent) {
+        this.applyAgentSnapshot(result.agent);
+      } else {
+        this.applyAgentState(result.branch, result.history);
+      }
+      // New drafts invalidate the previous MR link until Create MR runs again.
+      const active = this.branches().find((b) => b.active);
+      if (!active?.mrUrl) {
+        this.lastMrUrl.set(null);
+      }
       this.appendSystem(result.reply);
       if (result.change?.files?.length) {
         const files = result.change.files
@@ -237,10 +305,43 @@ export class App implements OnInit {
     return change.summary || change.message;
   }
 
-  private applyAgentState(branch: string, history: DraftChange[]): void {
+  protected branchMetaLabel(branch: DesignBranchInfo): string {
+    if (branch.mrUrl) return 'mr';
+    if (branch.pushed) return 'pushed';
+    if (branch.draft) return 'local';
+    return '';
+  }
+
+  private applyAgentSnapshot(
+    agent: {
+      branch: string | null;
+      history: DraftChange[];
+      branches: DesignBranchInfo[];
+    },
+    fallbackBranch?: string,
+  ): void {
+    const branch = agent.branch ?? fallbackBranch ?? null;
     this.activeBranch.set(branch);
-    this.branches.set([{ name: branch, active: true, draft: true }]);
-    this.history.set(history);
+    this.history.set(agent.history ?? []);
+    if (agent.branches?.length) {
+      this.branches.set(agent.branches);
+    } else if (branch) {
+      this.branches.set([{ name: branch, active: true, draft: true }]);
+    } else {
+      this.branches.set([]);
+    }
+    const activeMeta = agent.branches?.find((b) => b.active && b.mrUrl);
+    if (activeMeta?.mrUrl) {
+      this.lastMrUrl.set(activeMeta.mrUrl);
+    }
+  }
+
+  private applyAgentState(branch: string, history: DraftChange[]): void {
+    this.applyAgentSnapshot({
+      branch,
+      history,
+      branches: [{ name: branch, active: true, draft: true }],
+    });
   }
 
   private postToPreview(message: { type: string; enabled?: boolean }): void {
