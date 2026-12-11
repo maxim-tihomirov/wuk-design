@@ -33,6 +33,14 @@ interface ChatBubble {
   system: boolean;
 }
 
+/** Shell ↔ preview-host connection lifecycle for the embed stage. */
+export type PreviewPhase =
+  | 'idle'
+  | 'connecting'
+  | 'ready'
+  | 'host_unreachable'
+  | 'session_error';
+
 /**
  * WUK Design shell.
  * - Embeds live preview iframe (preview-host → ng serve / HMR)
@@ -56,6 +64,8 @@ export class App implements OnInit {
   private readonly messagesEl =
     viewChild<ElementRef<HTMLElement>>('messagesEl');
 
+  private healthTimer: ReturnType<typeof setInterval> | null = null;
+
   protected readonly branches = signal<DesignBranchInfo[]>([]);
   protected readonly history = signal<DraftChange[]>([]);
   protected readonly comments = signal<SessionComment[]>([]);
@@ -65,6 +75,9 @@ export class App implements OnInit {
 
   protected readonly previewUrl = signal<string | null>(null);
   protected readonly safePreviewUrl = signal<SafeResourceUrl | null>(null);
+  protected readonly previewPhase = signal<PreviewPhase>('idle');
+  protected readonly previewError = signal<string | null>(null);
+  protected readonly attaching = signal(false);
   protected readonly mrEnabled = signal(false);
   protected readonly selectMode = signal(false);
   protected readonly selected = signal<SelectPayload | null>(null);
@@ -79,7 +92,7 @@ export class App implements OnInit {
   protected readonly expandedHistoryId = signal<string | null>(null);
   protected readonly messages = signal<ChatBubble[]>([
     {
-      text: 'Describe a UI change and Send. Optional: turn on Select, click a node, then chat — the Design Agent uses that DOM path. First edit creates a local design branch (not pushed). Open Branches for the overlay: list/switch design branches and draft history. Use Create MR when ready to push + open the merge request. Readonly comments live in the same overlay.',
+      text: 'WUK Design embeds your app’s live preview. Describe a UI change and Send — one Design Agent edits the worktree; the first edit creates a local design branch. Use Select to target a DOM node. Open Branches for design branches, draft history, and readonly comments. Create MR pushes and opens the merge request — review stays in the repo.',
       system: true,
     },
   ]);
@@ -117,9 +130,67 @@ export class App implements OnInit {
     this.destroyRef.onDestroy(() => {
       window.removeEventListener('message', onMessage);
       window.removeEventListener('keydown', onKeydown);
+      this.stopHealthWatch();
     });
 
     void this.attachPreview();
+  }
+
+  protected isPreviewReady(): boolean {
+    return this.previewPhase() === 'ready' && !!this.sessionId();
+  }
+
+  protected previewStatusLabel(): string {
+    switch (this.previewPhase()) {
+      case 'connecting':
+        return 'Connecting';
+      case 'ready':
+        return 'Live';
+      case 'host_unreachable':
+        return 'Disconnected';
+      case 'session_error':
+        return 'Session error';
+      default:
+        return 'Idle';
+    }
+  }
+
+  protected previewStatusTitle(): string {
+    switch (this.previewPhase()) {
+      case 'connecting':
+        return `Starting session via ${PREVIEW_HOST}`;
+      case 'ready':
+        return 'preview-host session running with HMR';
+      case 'host_unreachable':
+        return 'preview-host is unreachable';
+      case 'session_error':
+        return this.previewError() ?? 'Preview session failed';
+      default:
+        return 'No live preview session';
+    }
+  }
+
+  protected previewUrlLabel(): string {
+    const url = this.previewUrl();
+    if (url) return url;
+    switch (this.previewPhase()) {
+      case 'connecting':
+        return 'Starting ng serve…';
+      case 'host_unreachable':
+        return 'preview-host unreachable';
+      case 'session_error':
+        return 'Session failed';
+      default:
+        return 'No session attached';
+    }
+  }
+
+  protected attachActionLabel(): string {
+    if (this.attaching()) return 'Connecting…';
+    if (this.previewPhase() === 'host_unreachable') return 'Reconnect';
+    if (this.previewPhase() === 'session_error') return 'Retry session';
+    if (this.previewPhase() === 'ready') return 'Reconnect';
+    return 'Connect preview';
   }
 
   protected toggleSidebar(): void {
@@ -135,40 +206,104 @@ export class App implements OnInit {
   }
 
   protected async attachPreview(): Promise<void> {
-    this.appendSystem(`Checking preview-host at ${PREVIEW_HOST}…`);
+    if (this.attaching()) return;
+
+    this.attaching.set(true);
+    this.previewPhase.set('connecting');
+    this.previewError.set(null);
+    this.mrEnabled.set(false);
+    this.stopHealthWatch();
+    // Clear stale iframe while reconnecting so the loading state is visible.
+    this.safePreviewUrl.set(null);
+    this.previewUrl.set(null);
+
+    this.appendSystem(`Connecting to preview-host at ${PREVIEW_HOST}…`);
+    try {
+      const ok = await fetchHealth();
+      if (!ok) {
+        this.setHostUnreachable(
+          `Cannot reach preview-host at ${PREVIEW_HOST}.`,
+        );
+        return;
+      }
+
+      this.appendSystem(
+        `Starting live preview for ${DEFAULT_PREVIEW_REPO} (ng serve / HMR)…`,
+      );
+      const session = await createPreviewSession(DEFAULT_PREVIEW_REPO);
+      if (!session?.previewUrl || session.status !== 'running') {
+        const detail =
+          session?.error ??
+          (session?.status
+            ? `Session status: ${session.status}`
+            : 'Failed to create preview session.');
+        this.setSessionError(detail);
+        return;
+      }
+
+      this.sessionId.set(session.id);
+      this.previewUrl.set(session.previewUrl);
+      this.safePreviewUrl.set(
+        this.sanitizer.bypassSecurityTrustResourceUrl(session.previewUrl),
+      );
+      this.previewPhase.set('ready');
+      this.previewError.set(null);
+      await this.hydrateAgentState(session.id, session.branch);
+      await this.hydrateComments(session.id);
+      this.startHealthWatch();
+      this.appendSystem(
+        `Session ${session.id.slice(0, 8)}… live at ${session.previewUrl}` +
+          (session.worktreePath ? ` (${session.worktreePath})` : '') +
+          '. Design Agent edits this worktree; HMR refreshes the iframe. Open Branches for the overlay.',
+      );
+      this.mrEnabled.set(true);
+    } finally {
+      this.attaching.set(false);
+    }
+  }
+
+  private setHostUnreachable(message: string): void {
+    this.previewPhase.set('host_unreachable');
+    this.previewError.set(message);
+    this.mrEnabled.set(false);
+    this.safePreviewUrl.set(null);
+    this.previewUrl.set(null);
+    this.selectMode.set(false);
+    this.appendSystem(message);
+  }
+
+  private setSessionError(message: string): void {
+    this.previewPhase.set('session_error');
+    this.previewError.set(message);
+    this.mrEnabled.set(false);
+    this.safePreviewUrl.set(null);
+    this.previewUrl.set(null);
+    this.appendSystem(`Preview session failed: ${message}`);
+  }
+
+  private startHealthWatch(): void {
+    this.stopHealthWatch();
+    this.healthTimer = setInterval(() => {
+      void this.checkHostHealth();
+    }, 8000);
+  }
+
+  private stopHealthWatch(): void {
+    if (this.healthTimer) {
+      clearInterval(this.healthTimer);
+      this.healthTimer = null;
+    }
+  }
+
+  private async checkHostHealth(): Promise<void> {
+    if (this.previewPhase() !== 'ready' || this.attaching()) return;
     const ok = await fetchHealth();
     if (!ok) {
-      this.appendSystem(
-        'preview-host unreachable. Run `npm run dev:preview-host` (or `npx nx serve preview-host`).',
+      this.stopHealthWatch();
+      this.setHostUnreachable(
+        'Lost connection to preview-host. Live preview is paused until you reconnect.',
       );
-      return;
     }
-    this.appendSystem(
-      `Starting live preview for ${DEFAULT_PREVIEW_REPO} (ng serve / HMR)…`,
-    );
-    const session = await createPreviewSession(DEFAULT_PREVIEW_REPO);
-    if (!session?.previewUrl || session.status !== 'running') {
-      this.appendSystem(
-        session?.error
-          ? `Failed to create preview session: ${session.error}`
-          : 'Failed to create preview session.',
-      );
-      return;
-    }
-    this.sessionId.set(session.id);
-    this.previewUrl.set(session.previewUrl);
-    this.safePreviewUrl.set(
-      this.sanitizer.bypassSecurityTrustResourceUrl(session.previewUrl),
-    );
-    await this.hydrateAgentState(session.id, session.branch);
-    await this.hydrateComments(session.id);
-    this.sidebarOpen.set(true);
-    this.appendSystem(
-      `Session ${session.id.slice(0, 8)}… ${session.status} at ${session.previewUrl}` +
-        (session.worktreePath ? ` (${session.worktreePath})` : '') +
-        '. Chat → Design Agent edits this worktree; HMR refreshes the iframe. Branches overlay is open.',
-    );
-    this.mrEnabled.set(true);
   }
 
   private async hydrateAgentState(
@@ -193,13 +328,14 @@ export class App implements OnInit {
   }
 
   protected toggleSelectMode(): void {
+    if (!this.isPreviewReady()) return;
     const next = !this.selectMode();
     this.selectMode.set(next);
     this.postToPreview({ type: 'wuk:select-mode', enabled: next });
     this.appendSystem(
       next
-        ? 'Select mode on — hover to highlight, click to target a DOM node.'
-        : 'Select mode off.',
+        ? 'Select on — hover to highlight, click to target a DOM node in the live preview.'
+        : 'Select off.',
     );
   }
 
@@ -211,7 +347,7 @@ export class App implements OnInit {
     if (branch.active || this.switchingBranch()) return;
     const sessionId = this.sessionId();
     if (!sessionId) {
-      this.appendSystem('No preview session — attach preview first.');
+      this.appendSystem('No preview session — connect preview first.');
       return;
     }
 
@@ -323,7 +459,7 @@ export class App implements OnInit {
   protected async createMr(): Promise<void> {
     const sessionId = this.sessionId();
     if (!sessionId) {
-      this.appendSystem('No preview session — attach preview first.');
+      this.appendSystem('No preview session — connect preview first.');
       return;
     }
     if (!this.activeBranch()) {
@@ -366,7 +502,7 @@ export class App implements OnInit {
 
     const sessionId = this.sessionId();
     if (!sessionId) {
-      this.appendSystem('No preview session — attach preview first.');
+      this.appendSystem('No preview session — connect preview first.');
       return;
     }
 

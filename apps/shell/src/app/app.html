@@ -2,40 +2,48 @@
   <header class="shell__topbar">
     <div class="brand">
       <span class="brand__name">WUK Design</span>
-      <span class="brand__tag">live preview</span>
+      <span class="brand__tag">live design</span>
     </div>
-    <div class="topbar__actions">
+
+    <div class="topbar__cluster" aria-label="Workspace tools">
       <button
         type="button"
         class="btn"
         [class.btn--active]="sidebarOpen()"
-        title="Toggle branches & history overlay"
+        title="Branches overlay — design branches, history, comments"
         (click)="toggleSidebar()"
       >
-        {{ sidebarOpen() ? 'Branches · on' : 'Branches' }}
+        {{ sidebarOpen() ? 'Branches · open' : 'Branches' }}
       </button>
       <button
         type="button"
         class="btn"
         [class.btn--active]="selectMode()"
-        title="Toggle DOM select in preview"
+        [disabled]="!isPreviewReady()"
+        title="Select a DOM node in the live preview"
         (click)="toggleSelectMode()"
       >
         {{ selectMode() ? 'Select · on' : 'Select' }}
       </button>
-      <button
-        type="button"
-        class="btn"
-        title="Ask preview-host for a session"
-        (click)="attachPreview()"
-      >
-        Attach preview
-      </button>
+    </div>
+
+    <div class="topbar__actions">
+      @if (!isPreviewReady()) {
+        <button
+          type="button"
+          class="btn"
+          [disabled]="attaching()"
+          title="Connect to preview-host and start live ng serve"
+          (click)="attachPreview()"
+        >
+          {{ attachActionLabel() }}
+        </button>
+      }
       <button
         type="button"
         class="btn btn--primary"
-        title="Push the active design branch, then open an MR against main"
-        [disabled]="!mrEnabled() || creatingMr() || !activeBranch()"
+        title="Push the active design branch, then open an MR — review stays in the repo"
+        [disabled]="!mrEnabled() || creatingMr() || !activeBranch() || !isPreviewReady()"
         (click)="createMr()"
       >
         {{ creatingMr() ? 'Creating MR…' : 'Create MR' }}
@@ -45,22 +53,27 @@
 
   <main class="preview-stage">
     <div class="preview-stage__chrome">
-      <span>Preview</span>
-      <span class="preview-stage__url">{{
-        previewUrl() ?? 'No session attached'
-      }}</span>
+      <span class="preview-stage__label">Live preview</span>
+      <span
+        class="preview-stage__status"
+        [attr.data-phase]="previewPhase()"
+        [title]="previewStatusTitle()"
+      >
+        {{ previewStatusLabel() }}
+      </span>
+      <span class="preview-stage__url">{{ previewUrlLabel() }}</span>
       @if (activeBranch(); as branch) {
         <button
           type="button"
           class="preview-stage__badge preview-stage__badge--btn"
-          title="Open branches overlay"
+          title="Open Branches overlay"
           (click)="openSidebar()"
         >
           {{ branch }}
         </button>
       }
       @if (selectMode()) {
-        <span class="preview-stage__badge">select mode</span>
+        <span class="preview-stage__badge">select</span>
       }
     </div>
 
@@ -80,7 +93,8 @@
           <div>
             <h2 class="panel__title panel__title--flush">Branches</h2>
             <p class="sidebar-overlay__sub">
-              Overlay over live preview — switch design branches, then Create MR.
+              Design branches, draft history, and readonly comments — switch
+              before Create MR.
             </p>
           </div>
           <button
@@ -97,7 +111,7 @@
           <button
             type="button"
             class="btn"
-            [disabled]="!sessionId() || creatingBranch()"
+            [disabled]="!sessionId() || creatingBranch() || !isPreviewReady()"
             title="Create a fresh local design branch from main"
             (click)="createNewBranch()"
           >
@@ -106,7 +120,7 @@
           <button
             type="button"
             class="btn"
-            [disabled]="!sessionId() || refreshing()"
+            [disabled]="!sessionId() || refreshing() || !isPreviewReady()"
             title="Reload branches and history from preview-host"
             (click)="refreshAgentState()"
           >
@@ -126,7 +140,7 @@
                 <button
                   type="button"
                   class="branch-item__btn"
-                  [disabled]="switchingBranch() || b.active"
+                  [disabled]="switchingBranch() || b.active || !isPreviewReady()"
                   [attr.aria-current]="b.active ? 'true' : null"
                   [title]="
                     b.active
@@ -145,136 +159,208 @@
           </ul>
         }
 
-        <h2 class="panel__title history-title">History</h2>
-        <p class="chat__hint">
-          Draft changes on the active branch (local until Create MR).
-        </p>
-        @if (history().length === 0) {
-          <p class="chat__hint draft-hint">
-            No drafts on this branch yet — send a chat edit to record one.
-          </p>
-        } @else {
-          <ul class="history-list">
-            @for (h of history(); track h.id) {
-              <li
-                class="history-item"
-                [class.is-expanded]="expandedHistoryId() === h.id"
-              >
-                <button
-                  type="button"
-                  class="history-item__btn"
-                  [attr.aria-expanded]="expandedHistoryId() === h.id"
-                  (click)="toggleHistoryItem(h.id)"
+        <section class="overlay-section" aria-labelledby="history-heading">
+          <h2 id="history-heading" class="panel__title history-title">
+            History
+          </h2>
+          @if (history().length === 0) {
+            <p class="chat__hint draft-hint">
+              Draft history for the active branch appears here after chat
+              edits (local until Create MR).
+            </p>
+          } @else {
+            <ul class="history-list">
+              @for (h of history(); track h.id) {
+                <li
+                  class="history-item"
+                  [class.is-expanded]="expandedHistoryId() === h.id"
                 >
-                  <span class="history-item__summary">{{
-                    historyLabel(h)
+                  <button
+                    type="button"
+                    class="history-item__btn"
+                    [attr.aria-expanded]="expandedHistoryId() === h.id"
+                    (click)="toggleHistoryItem(h.id)"
+                  >
+                    <span class="history-item__summary">{{
+                      historyLabel(h)
+                    }}</span>
+                    <span class="history-item__meta">
+                      <time [attr.datetime]="h.createdAt">{{
+                        historyTimeLabel(h)
+                      }}</time>
+                      @if (historyShaLabel(h); as sha) {
+                        <span class="history-item__sha">{{ sha }}</span>
+                      }
+                    </span>
+                  </button>
+                  @if (expandedHistoryId() === h.id) {
+                    <div class="history-item__detail">
+                      <p class="history-item__message">{{ h.message }}</p>
+                      @if (h.files.length) {
+                        <ul class="history-item__files">
+                          @for (f of h.files; track f.path) {
+                            <li>
+                              <code>{{ f.path }}</code>
+                              <span>{{ f.summary }}</span>
+                            </li>
+                          }
+                        </ul>
+                      }
+                      @if (h.selectedPath) {
+                        <p class="history-item__path" [title]="h.selectedPath">
+                          Target: {{ h.selectedPath }}
+                        </p>
+                      }
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+          }
+
+          @if (lastMrUrl(); as mrUrl) {
+            <p class="chat__hint draft-hint">
+              Last MR:
+              <a
+                class="mr-link"
+                [href]="mrUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                >{{ mrUrl }}</a
+              >
+            </p>
+          } @else {
+            <p class="chat__hint draft-hint">
+              Drafts stay off-remote until Create MR. Switch branches here
+              before opening the MR.
+            </p>
+          }
+        </section>
+
+        <section class="overlay-section" aria-labelledby="comments-heading">
+          <h2 id="comments-heading" class="panel__title history-title">
+            Comments
+          </h2>
+          @if (comments().length === 0) {
+            <p class="chat__hint draft-hint">
+              Readonly DOM notes for this branch — Select a node, then add
+              below. Review stays in the MR.
+            </p>
+          } @else {
+            <ul class="comment-list">
+              @for (c of comments(); track c.id) {
+                <li class="comment-item" [title]="c.path.cssPath">
+                  <span class="comment-item__path">{{
+                    commentPathLabel(c)
                   }}</span>
-                  <span class="history-item__meta">
-                    <time [attr.datetime]="h.createdAt">{{
-                      historyTimeLabel(h)
-                    }}</time>
-                    @if (historyShaLabel(h); as sha) {
-                      <span class="history-item__sha">{{ sha }}</span>
-                    }
-                  </span>
-                </button>
-                @if (expandedHistoryId() === h.id) {
-                  <div class="history-item__detail">
-                    <p class="history-item__message">{{ h.message }}</p>
-                    @if (h.files.length) {
-                      <ul class="history-item__files">
-                        @for (f of h.files; track f.path) {
-                          <li>
-                            <code>{{ f.path }}</code>
-                            <span>{{ f.summary }}</span>
-                          </li>
-                        }
-                      </ul>
-                    }
-                    @if (h.selectedPath) {
-                      <p class="history-item__path" [title]="h.selectedPath">
-                        Target: {{ h.selectedPath }}
-                      </p>
-                    }
-                  </div>
-                }
-              </li>
-            }
-          </ul>
-        }
-
-        @if (lastMrUrl(); as mrUrl) {
-          <p class="chat__hint draft-hint">
-            Last MR:
-            <a
-              class="mr-link"
-              [href]="mrUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              >{{ mrUrl }}</a
+                  <span class="comment-item__body">{{ c.body }}</span>
+                </li>
+              }
+            </ul>
+          }
+          <form class="comment-form" (submit)="submitComment($event)">
+            <textarea
+              [value]="commentDraft"
+              (input)="onCommentInput($event)"
+              name="comment"
+              rows="2"
+              placeholder="{{
+                selected()
+                  ? 'Readonly note for the selected node…'
+                  : 'Select a node in the live preview first…'
+              }}"
+              aria-label="Readonly comment"
+              [disabled]="!selected() || addingComment() || !isPreviewReady()"
+            ></textarea>
+            <button
+              type="submit"
+              class="btn"
+              [disabled]="
+                !selected() ||
+                addingComment() ||
+                !commentDraft.trim() ||
+                !isPreviewReady()
+              "
             >
-          </p>
-        } @else {
-          <p class="chat__hint draft-hint">
-            Drafts stay off-remote until Create MR. Switch branches here before
-            opening the MR.
-          </p>
-        }
-
-        <h2 class="panel__title history-title">Comments</h2>
-        <p class="chat__hint">
-          Readonly notes on DOM paths — no approve thread. Review stays in the
-          MR.
-        </p>
-        @if (comments().length === 0) {
-          <p class="chat__hint draft-hint">
-            No comments on this branch yet. Select a node, then add one below.
-          </p>
-        } @else {
-          <ul class="comment-list">
-            @for (c of comments(); track c.id) {
-              <li class="comment-item" [title]="c.path.cssPath">
-                <span class="comment-item__path">{{ commentPathLabel(c) }}</span>
-                <span class="comment-item__body">{{ c.body }}</span>
-              </li>
-            }
-          </ul>
-        }
-        <form class="comment-form" (submit)="submitComment($event)">
-          <textarea
-            [value]="commentDraft"
-            (input)="onCommentInput($event)"
-            name="comment"
-            rows="2"
-            placeholder="{{
-              selected()
-                ? 'Readonly note for the selected node…'
-                : 'Select a node in the preview first…'
-            }}"
-            aria-label="Readonly comment"
-            [disabled]="!selected() || addingComment()"
-          ></textarea>
-          <button
-            type="submit"
-            class="btn"
-            [disabled]="!selected() || addingComment() || !commentDraft.trim()"
-          >
-            {{ addingComment() ? 'Adding…' : 'Add comment' }}
-          </button>
-        </form>
+              {{ addingComment() ? 'Adding…' : 'Add comment' }}
+            </button>
+          </form>
+        </section>
       </aside>
     }
 
-    @if (!safePreviewUrl()) {
-      <div class="preview-empty">
-        <div>
+    @if (previewPhase() === 'connecting') {
+      <div class="preview-state" role="status" aria-live="polite">
+        <div class="preview-state__card">
+          <div class="preview-state__spinner" aria-hidden="true"></div>
+          <h2>Starting live preview</h2>
+          <p>
+            Connecting to preview-host and starting
+            <code>ng serve</code> with HMR for the design worktree…
+          </p>
+        </div>
+      </div>
+    } @else if (previewPhase() === 'host_unreachable') {
+      <div class="preview-state preview-state--error" role="alert">
+        <div class="preview-state__card">
+          <h2>Preview-host disconnected</h2>
+          <p>
+            {{
+              previewError() ||
+                'WUK Design cannot reach preview-host. Start it, then reconnect to embed the live UI.'
+            }}
+          </p>
+          <p class="preview-state__hint">
+            Run <code>npm run dev:preview-host</code> →
+            <code>http://127.0.0.1:8787</code>
+          </p>
+          <button
+            type="button"
+            class="btn btn--primary"
+            [disabled]="attaching()"
+            (click)="attachPreview()"
+          >
+            {{ attachActionLabel() }}
+          </button>
+        </div>
+      </div>
+    } @else if (previewPhase() === 'session_error') {
+      <div class="preview-state preview-state--error" role="alert">
+        <div class="preview-state__card">
+          <h2>Preview session failed</h2>
+          <p>
+            {{
+              previewError() ||
+                'Could not start a live preview session for the design worktree.'
+            }}
+          </p>
+          <button
+            type="button"
+            class="btn btn--primary"
+            [disabled]="attaching()"
+            (click)="attachPreview()"
+          >
+            {{ attachActionLabel() }}
+          </button>
+        </div>
+      </div>
+    } @else if (previewPhase() === 'idle' || !safePreviewUrl()) {
+      <div class="preview-state">
+        <div class="preview-state__card">
           <h2>Embed live UI</h2>
           <p>
-            Start <code>preview-host</code> — the shell auto-attaches
-            <code>local://demo-app</code> and embeds its live
-            <code>ng serve</code> URL. Use Attach preview to retry. Open
-            <strong>Branches</strong> for the overlay sidebar.
+            WUK Design wraps your app’s live preview — not a separate canvas.
+            Connect preview-host to embed <code>ng serve</code> with HMR, then
+            edit via chat, Select, and Create MR.
           </p>
+          <button
+            type="button"
+            class="btn btn--primary"
+            [disabled]="attaching()"
+            (click)="attachPreview()"
+          >
+            {{ attachActionLabel() }}
+          </button>
         </div>
       </div>
     } @else {
@@ -288,8 +374,13 @@
     }
   </main>
 
-  <aside class="chat" aria-label="Design chat">
-    <h2 class="panel__title">Chat</h2>
+  <aside class="chat" aria-label="Design Agent chat">
+    <div class="chat__head">
+      <h2 class="panel__title panel__title--flush">Design Agent</h2>
+      <p class="chat__sub">
+        One agent edits the worktree. Preview updates via HMR.
+      </p>
+    </div>
     @if (selected(); as sel) {
       <div class="selection-chip" title="{{ sel.path.cssPath }}">
         <span class="selection-chip__label">Target</span>
@@ -319,21 +410,21 @@
         [value]="chatDraft"
         (input)="onChatInput($event)"
         name="chat"
-        placeholder="e.g. Change headline to Design Agent works"
-        aria-label="Chat message"
-        [disabled]="sending()"
+        placeholder="Describe a UI change — e.g. Change headline to Design Agent works"
+        aria-label="Message to Design Agent"
+        [disabled]="sending() || !isPreviewReady()"
       ></textarea>
       <button
         type="submit"
         class="btn btn--primary"
         title="Send to Design Agent"
-        [disabled]="sending()"
+        [disabled]="sending() || !isPreviewReady()"
       >
         {{ sending() ? 'Editing…' : 'Send' }}
       </button>
       <p class="chat__hint">
-        One Design Agent edits the worktree. Preview updates via HMR. No push
-        until Create MR.
+        First edit creates a local design branch. No push until Create MR.
+        Optional: Select a DOM node to target.
       </p>
     </form>
   </aside>
