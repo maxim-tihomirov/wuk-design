@@ -165,7 +165,30 @@ curl -s -X POST "http://127.0.0.1:8787/sessions/$SESSION/agent/create-mr" \
   -d '{}' | jq .
 ```
 
-LLM adapter: set `WUK_DESIGN_LLM_ADAPTER=mock` (default). Real LLM adapters can be plugged in via the same interface when credentials exist — the orchestration stays one Design Agent.
+### LLM adapter (mock default; z.ai optional)
+
+Default adapter is **mock** (deterministic demo edits, no secrets — CI/local without keys keep working).
+
+To use a real LLM via **z.ai** (OpenAI-compatible chat completions):
+
+```bash
+# Never commit or paste the key into chat/PRs — export locally only
+export ZAI_API_KEY=…                 # or WUK_DESIGN_ZAI_API_KEY
+export WUK_DESIGN_LLM_ADAPTER=zai
+# optional:
+# export WUK_DESIGN_ZAI_MODEL=glm-5.4
+# export WUK_DESIGN_ZAI_BASE_URL=https://api.z.ai/api/paas/v4/
+npm run dev:preview-host
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `WUK_DESIGN_LLM_ADAPTER` | `mock` | `mock` \| `zai` \| `openai-compatible` |
+| `ZAI_API_KEY` / `WUK_DESIGN_ZAI_API_KEY` | — | Bearer API key for z.ai |
+| `WUK_DESIGN_ZAI_BASE_URL` / `ZAI_BASE_URL` | `https://api.z.ai/api/paas/v4/` | OpenAI-compatible base URL |
+| `WUK_DESIGN_ZAI_MODEL` / `ZAI_MODEL` | `glm-5.4` | Chat model |
+
+If `WUK_DESIGN_LLM_ADAPTER=zai` but no API key is set, preview-host falls back to **mock**. The Design Agent orchestration stays the same either way (chat + optional DOM select → file edits → HMR).
 
 ## Build
 
@@ -183,8 +206,7 @@ npm run build
 ## Out of scope in this milestone
 
 - Remote git clone + worktree for external pilot repos
-- Auth / backend mocks (open questions in the MVP spec)
-- Real LLM (keep mock adapter)
+- Full design-mode data-layer mock framework (OQ-1 locked as direction only — not implemented yet)
 - In-service threaded comment / approve workflow (comments stay readonly)
 
 ## License

@@ -7,11 +7,13 @@ import { SessionManager } from './session-manager';
 const port = Number(process.env['PORT'] ?? 8787);
 const workspaceRoot = findWorkspaceRoot();
 const manager = new SessionManager(workspaceRoot);
+const llmAdapter = (process.env['WUK_DESIGN_LLM_ADAPTER'] ?? 'mock').toLowerCase();
 
 const server = createPreviewHostServer(manager);
 server.listen(port, () => {
   console.log(`[preview-host] workspace: ${workspaceRoot}`);
   console.log(`[preview-host] listening on http://127.0.0.1:${port}`);
+  console.log(`[preview-host] LLM adapter env: ${llmAdapter}`);
   console.log(`[preview-host] GET  /health`);
   console.log(`[preview-host] GET  /sessions`);
   console.log(
