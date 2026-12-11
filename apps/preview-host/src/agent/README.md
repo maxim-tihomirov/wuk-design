@@ -16,8 +16,9 @@ One Design Agent for MVP: chat messages become code edits in the preview worktre
 ## HTTP
 
 - `POST /sessions/:id/agent/edit` — run one edit turn (`message` + optional `selected` DOM context)
-- `GET /sessions/:id/agent` — branch list + draft history for the shell sidebar
-- `POST /sessions/:id/agent/branch` — `{ "branch": "design/…" }` switch active branch before MR
+- `GET /sessions/:id/agent` — branch list + draft history for the shell overlay
+- `POST /sessions/:id/agent/branch` — `{ "branch": "design/…" }` switch active branch; materializes worktree from tip for HMR
+- `POST /sessions/:id/agent/new-branch` — create a fresh local `design/…` from the MR base and activate it
 - `POST /sessions/:id/agent/create-mr` — push active branch **then** open MR (explicit only)
 
 ## Guarantees

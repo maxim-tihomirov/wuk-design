@@ -6,6 +6,7 @@ import {
 import type {
   AgentEditRequest,
   CreateMrRequest,
+  NewBranchRequest,
   SwitchBranchRequest,
 } from './agent/types';
 import { SessionManager } from './session-manager';
@@ -106,6 +107,24 @@ export function createPreviewHostServer(manager = new SessionManager()) {
         }
         const body = await readJson<CreateMrRequest>(req);
         const result = await manager.createMergeRequest(id, body);
+        sendJson(res, 200, {
+          ...result,
+          session: manager.get(id),
+        });
+        return;
+      }
+
+      const agentNewBranchMatch = pathname.match(
+        /^\/sessions\/([^/]+)\/agent\/new-branch$/,
+      );
+      if (agentNewBranchMatch && req.method === 'POST') {
+        const id = agentNewBranchMatch[1];
+        if (!manager.get(id)) {
+          sendJson(res, 404, { error: 'session not found' });
+          return;
+        }
+        const body = await readJson<NewBranchRequest>(req);
+        const result = await manager.createNewDesignBranch(id, body.name);
         sendJson(res, 200, {
           ...result,
           session: manager.get(id),

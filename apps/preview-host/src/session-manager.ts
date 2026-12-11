@@ -6,6 +6,7 @@ import type {
   AgentStateSnapshot,
   CreateMrRequest,
   CreateMrResult,
+  NewBranchResult,
   SwitchBranchResult,
 } from './agent/types';
 import {
@@ -134,6 +135,20 @@ export class SessionManager {
       sessionId,
       worktreePath: internal.record.worktreePath!,
       branch,
+    });
+    internal.record.branch = result.branch;
+    return result;
+  }
+
+  async createNewDesignBranch(
+    sessionId: string,
+    name?: string,
+  ): Promise<NewBranchResult> {
+    const internal = this.requireRunning(sessionId);
+    const result = await this.designAgent.createNewBranch({
+      sessionId,
+      worktreePath: internal.record.worktreePath!,
+      name,
     });
     internal.record.branch = result.branch;
     return result;

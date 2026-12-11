@@ -14,6 +14,7 @@ import type { ReadonlyComment, SelectPayload } from '@wuk-design/design-sdk';
 import {
   addComment,
   createMergeRequest,
+  createNewDesignBranch,
   createPreviewSession,
   DEFAULT_PREVIEW_REPO,
   fetchAgentState,
@@ -35,10 +36,10 @@ interface ChatBubble {
 /**
  * WUK Design shell.
  * - Embeds live preview iframe (preview-host → ng serve / HMR)
- * - Sidebar: design branches + switch + draft history
+ * - Overlay sidebar: design branches + switch + draft history (not a dashboard column)
  * - Chat → single Design Agent (edits worktree; branch on first edit; no push)
  * - Create MR: push active design branch then open MR (explicit button only)
- * - Readonly DOM comments: list/add in sidebar; markers via design-sdk in preview
+ * - Readonly DOM comments: list/add in overlay; markers via design-sdk in preview
  */
 @Component({
   selector: 'wuk-root',
@@ -70,10 +71,15 @@ export class App implements OnInit {
   protected readonly sending = signal(false);
   protected readonly creatingMr = signal(false);
   protected readonly switchingBranch = signal(false);
+  protected readonly creatingBranch = signal(false);
+  protected readonly refreshing = signal(false);
   protected readonly addingComment = signal(false);
+  /** Overlay drawer over the preview (MVP §6) — not a permanent dashboard column. */
+  protected readonly sidebarOpen = signal(false);
+  protected readonly expandedHistoryId = signal<string | null>(null);
   protected readonly messages = signal<ChatBubble[]>([
     {
-      text: 'Describe a UI change and Send. Optional: turn on Select, click a node, then chat — the Design Agent uses that DOM path. First edit creates a local design branch (not pushed). Use Create MR when ready to push + open the merge request. Readonly comments: Select a node, add a note in Comments (sidebar) — markers appear in the preview.',
+      text: 'Describe a UI change and Send. Optional: turn on Select, click a node, then chat — the Design Agent uses that DOM path. First edit creates a local design branch (not pushed). Open Branches for the overlay: list/switch design branches and draft history. Use Create MR when ready to push + open the merge request. Readonly comments live in the same overlay.',
       system: true,
     },
   ]);
@@ -101,12 +107,31 @@ export class App implements OnInit {
         this.appendSystem(`Selected: ${path}`);
       }
     };
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && this.sidebarOpen()) {
+        this.closeSidebar();
+      }
+    };
     window.addEventListener('message', onMessage);
-    this.destroyRef.onDestroy(() =>
-      window.removeEventListener('message', onMessage),
-    );
+    window.addEventListener('keydown', onKeydown);
+    this.destroyRef.onDestroy(() => {
+      window.removeEventListener('message', onMessage);
+      window.removeEventListener('keydown', onKeydown);
+    });
 
     void this.attachPreview();
+  }
+
+  protected toggleSidebar(): void {
+    this.sidebarOpen.update((open) => !open);
+  }
+
+  protected openSidebar(): void {
+    this.sidebarOpen.set(true);
+  }
+
+  protected closeSidebar(): void {
+    this.sidebarOpen.set(false);
   }
 
   protected async attachPreview(): Promise<void> {
@@ -137,10 +162,11 @@ export class App implements OnInit {
     );
     await this.hydrateAgentState(session.id, session.branch);
     await this.hydrateComments(session.id);
+    this.sidebarOpen.set(true);
     this.appendSystem(
       `Session ${session.id.slice(0, 8)}… ${session.status} at ${session.previewUrl}` +
         (session.worktreePath ? ` (${session.worktreePath})` : '') +
-        '. Chat → Design Agent edits this worktree; HMR refreshes the iframe.',
+        '. Chat → Design Agent edits this worktree; HMR refreshes the iframe. Branches overlay is open.',
     );
     this.mrEnabled.set(true);
   }
@@ -201,11 +227,53 @@ export class App implements OnInit {
       } else {
         this.activeBranch.set(result.branch);
       }
+      this.expandedHistoryId.set(null);
       await this.hydrateComments(sessionId);
       this.appendSystem(result.reply);
     } finally {
       this.switchingBranch.set(false);
     }
+  }
+
+  protected async createNewBranch(): Promise<void> {
+    const sessionId = this.sessionId();
+    if (!sessionId || this.creatingBranch()) return;
+
+    this.creatingBranch.set(true);
+    try {
+      const result = await createNewDesignBranch(sessionId);
+      if (result.error) {
+        this.appendSystem(result.reply || result.error);
+        return;
+      }
+      if (result.agent) {
+        this.applyAgentSnapshot(result.agent);
+      } else {
+        this.activeBranch.set(result.branch);
+      }
+      this.expandedHistoryId.set(null);
+      await this.hydrateComments(sessionId);
+      this.appendSystem(result.reply);
+    } finally {
+      this.creatingBranch.set(false);
+    }
+  }
+
+  protected async refreshAgentState(): Promise<void> {
+    const sessionId = this.sessionId();
+    if (!sessionId || this.refreshing()) return;
+    this.refreshing.set(true);
+    try {
+      await this.hydrateAgentState(sessionId);
+      await this.hydrateComments(sessionId);
+      this.appendSystem('Refreshed branches and history from preview-host.');
+    } finally {
+      this.refreshing.set(false);
+    }
+  }
+
+  protected toggleHistoryItem(id: string): void {
+    this.expandedHistoryId.update((current) => (current === id ? null : id));
   }
 
   protected onCommentInput(event: Event): void {
@@ -361,6 +429,26 @@ export class App implements OnInit {
 
   protected historyLabel(change: DraftChange): string {
     return change.summary || change.message;
+  }
+
+  protected historyTimeLabel(change: DraftChange): string {
+    const ts = Date.parse(change.createdAt);
+    if (Number.isNaN(ts)) return '';
+    const deltaSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (deltaSec < 60) return `${deltaSec}s ago`;
+    if (deltaSec < 3600) return `${Math.round(deltaSec / 60)}m ago`;
+    if (deltaSec < 86400) return `${Math.round(deltaSec / 3600)}h ago`;
+    return new Date(ts).toLocaleString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  protected historyShaLabel(change: DraftChange): string | null {
+    if (!change.commitSha) return null;
+    return change.commitSha.slice(0, 7);
   }
 
   protected branchMetaLabel(branch: DesignBranchInfo): string {

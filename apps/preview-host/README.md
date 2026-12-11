@@ -34,7 +34,13 @@ GET /sessions/:id/agent
 
 POST /sessions/:id/agent/branch
   { "branch": "design/…" }
-  → { branch, reply, agent, session }
+  → { branch, reply, materialized?, agent, session }
+  # Restores the app worktree from the branch tip (no HEAD checkout) so HMR reflects it.
+
+POST /sessions/:id/agent/new-branch
+  { "name"? }
+  → { branch, created, materialized, reply, agent, session }
+  # Creates a fresh local design/* from the MR base and makes it active.
 
 POST /sessions/:id/agent/create-mr
   { "title"?, "body"?, "base"? }
@@ -93,6 +99,7 @@ Repeated `POST /sessions` for the **same app path** reuses the running session (
 | Local path + `design.config` | Done |
 | Spawn / supervise `nx serve` / `ng serve` | Done (in-repo `demo-app`) |
 | Design Agent edit loop (mock adapter + history) | Done (local branch until Create MR) |
+| Branch list / switch / new-branch + worktree materialize | Done (shell overlay) |
 | Readonly DOM comments (session/branch JSON store) | Done |
 | Remote clone / git worktree | TODO |
 | Push + Create MR (GitHub adapter + mock) | Done (explicit button only) |

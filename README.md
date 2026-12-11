@@ -7,7 +7,7 @@ This repository is an **Nx** monorepo (Nx 24 + **Angular 22**) for the WUK Desig
 ## Architecture
 
 ```
-apps/shell              Angular app — preview iframe, chat → Design Agent, MR button, overlay chrome
+apps/shell              Angular app — preview iframe, chat → Design Agent, MR button, branches/history overlay
 apps/preview-host       Plain Node (@nx/node, not Nest) — owns worktrees + `ng serve` / HMR + Design Agent
 apps/demo-app           In-repo Angular fixture for local HMR demos (design.config + design-sdk)
 libs/design-sdk         Angular library — provideDesignHost / enableDesignHost, DOM select/path, comments
@@ -73,17 +73,27 @@ Open **http://127.0.0.1:4200**. The shell health-checks preview-host and creates
 1. With shell + preview-host running and the demo-app iframe live.
 2. (Optional) Select a target node as above.
 3. In chat, send e.g. `Change headline to Design Agent works`.
-4. Preview-host’s Design Agent (default **mock** LLM adapter) edits `apps/demo-app` in the session worktree, creates a **local** `design/…` branch on first edit (no push), and records draft history in the sidebar.
+4. Preview-host’s Design Agent (default **mock** LLM adapter) edits `apps/demo-app` in the session worktree, creates a **local** `design/…` branch on first edit (no push), and records draft history in the **Branches** overlay.
 5. The iframe updates via HMR from the same `ng serve` process.
+
+### Demo branches & history overlay
+
+The branches/history UI is an **overlay** over the live preview (not a permanent dashboard column).
+
+1. With shell + preview-host running, click **Branches** in the top bar (opens automatically after Attach preview).
+2. Send a chat edit so a `design/…` branch appears with a draft history entry (expand a row for files / SHA / message).
+3. Click **New branch** to create another local `design/…` from `main`, then send a different chat edit on it.
+4. Click the earlier branch in the list — preview-host restores that tip into the worktree (HMR updates) and the History panel filters to that branch’s drafts.
+5. Close via **Close**, backdrop click, or Escape; reopen from **Branches** or the preview chrome branch badge.
 
 ### Demo readonly DOM comments
 
-Notes are path-anchored, shown as markers in the preview, and listed in the sidebar. There is **no** in-service approve / threaded review — design sign-off stays in the MR.
+Notes are path-anchored, shown as markers in the preview, and listed in the Branches overlay. There is **no** in-service approve / threaded review — design sign-off stays in the MR.
 
 1. With shell + preview-host running and the demo-app iframe live.
 2. Click **Select**, then click a node in the preview (e.g. the headline).
-3. In the left sidebar **Comments** panel, type a short note and click **Add comment**.
-4. A numbered marker appears on that node in the preview (hover to read). The sidebar lists comments for the active design session/branch.
+3. Open **Branches**, in the **Comments** panel type a short note and click **Add comment**.
+4. A numbered marker appears on that node in the preview (hover to read). The overlay lists comments for the active design session/branch.
 5. Comments persist locally under `.wuk-design/comments/` (gitignored) for the session + branch. Switching design branches reloads that branch’s comments into the iframe.
 
 API:
@@ -102,8 +112,8 @@ curl -s -X POST "http://127.0.0.1:8787/sessions/$SESSION/comments" \
 
 Locked rules: drafts stay off-remote until this step; push runs **only** immediately before opening the MR; the shell **Create MR** button is explicit (not auto on edit); there is no in-service approval.
 
-1. Complete a chat → edit so a local `design/…` branch exists (sidebar shows it as **local**).
-2. (Optional) Click another `design/…` branch in the sidebar to switch the active branch before MR.
+1. Complete a chat → edit so a local `design/…` branch exists (Branches overlay shows it as **local**).
+2. (Optional) Open **Branches** and click another `design/…` branch to switch the active branch before MR.
 3. Click **Create MR** in the top bar.
 4. Preview-host pushes the active branch to `origin`, then opens a pull request against `main` (or `WUK_DESIGN_MR_BASE`).
 5. The chat shows the MR URL; when a real push succeeds the browser also opens it.
