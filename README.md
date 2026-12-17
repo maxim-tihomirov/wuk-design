@@ -59,6 +59,15 @@ npm run dev:shell
 
 Open **http://127.0.0.1:4200**. The shell health-checks preview-host and creates a session for `local://demo-app`. Preview-host reads `apps/demo-app/design.config.json`, allocates a port (default **4300**), runs `npx nx serve demo-app`, and returns the live `previewUrl`. The shell embeds that URL in the iframe and shows connection status in the preview chrome (**Live** / **Connecting** / **Disconnected** / **Session error**). If preview-host is down or the session fails, the embed stage shows a recovery panel with **Connect preview** / **Reconnect** / **Retry session**.
 
+### Point the shell at another app
+
+The shell opens `local://demo-app` by default. Override with a `repo` query param
+(any form preview-host's `resolveAppPath` accepts, e.g. an absolute path):
+
+```
+http://127.0.0.1:4200/?repo=/abs/path/to/app
+```
+
 ### Demo HMR (manual file edit)
 
 1. With both processes running and the shell showing the demo-app preview.
