@@ -85,7 +85,10 @@ export interface NewBranchResponse {
 export const PREVIEW_HOST = 'http://127.0.0.1:8787';
 
 /** In-repo Angular fixture — preview-host starts real `nx serve` / HMR for this path. */
-export const DEFAULT_PREVIEW_REPO = 'local://demo-app';
+export const DEFAULT_PREVIEW_REPO =
+  (typeof location !== 'undefined'
+    ? new URLSearchParams(location.search).get('repo')?.trim()
+    : '') || 'local://demo-app';
 
 export async function fetchHealth(): Promise<boolean> {
   try {
