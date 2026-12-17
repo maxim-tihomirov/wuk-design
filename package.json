@@ -13,7 +13,7 @@
     "typecheck": "nx run-many -t build -p shell,design-sdk,preview-host,demo-app --configuration=development"
   },
   "engines": {
-    "node": ">=20"
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
   },
   "dependencies": {
     "@angular/common": "~22.2.0",

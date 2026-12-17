@@ -26,12 +26,16 @@ examples/design-config  design.config JSON Schema + example for app repos
 
 ## Requirements
 
-- Node.js ≥ 20
+- **Node.js `^22.22.3` || `^24.15.0` || `≥26`** (matches Angular 22; see `.nvmrc`)
 - npm 10+
+
+> **Local serve tip:** On Node 20 (and other versions below 22.22.3), `nx serve shell` / `nx serve demo-app` crash with `require() of ES Module …/listr2/… not supported`. That comes from `@angular/build` loading ESM-only `listr2` via CommonJS. Upgrade Node (e.g. `nvm install` / `nvm use` with the repo `.nvmrc`), then reinstall if needed (`rm -rf node_modules && npm install`). Preview-host itself is plain `tsx` and does not hit `listr2`, but the Angular apps it supervises do.
 
 ## Install
 
 ```bash
+# optional with nvm:
+# nvm install && nvm use
 npm install
 ```
 
